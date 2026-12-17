@@ -39,8 +39,8 @@ async function savedGame(page) {
   });
 }
 
-async function waitForSave(page, predicate) {
-  for (let attempt = 0; attempt < 60; attempt++) {
+async function waitForSave(page, predicate, attempts = 220) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const save = await savedGame(page);
     if (save && predicate(save)) return save;
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -64,8 +64,8 @@ async function holdSite(page, context, engine) {
       type: 'touchStart', touchPoints: [{ x: 180, y: 305 }],
     });
     try {
-      await waitForSave(page, save => save.tutorial === 2);
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+
     } finally {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await session.detach();
@@ -76,8 +76,8 @@ async function holdSite(page, context, engine) {
     await page.mouse.move(180, 305);
     await page.mouse.down();
     try {
-      await waitForSave(page, save => save.tutorial === 2);
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+
     } finally {
       await page.mouse.up();
     }
@@ -119,14 +119,22 @@ async function checkMobile(engine, device) {
       copy.height = image.naturalHeight;
       const context = copy.getContext('2d');
       context.drawImage(image, 0, 0);
-      const [r, g, b] = context.getImageData(20, 170, 1, 1).data;
-      return r > 180 && g > 200 && b > 170;
+      // Sample the garden, avoiding the HUD and the browser splash.
+      const pixels = context.getImageData(15, 150, 360, 255).data;
+      let lawn = 0;
+      let brick = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = pixels.subarray(i, i + 3);
+        if (g > 115 && g > r * 1.12 && g > b * 1.3) lawn++;
+        if (r > 140 && r > g * 1.25 && g > b) brick++;
+      }
+      return lawn > 3000 && brick > 300;
     }, image);
-    assert.ok(siteIsVisible, 'The canvas should show the light site background');
+    assert.ok(siteIsVisible, 'Garden and brick house should both render');
     await page.touchscreen.tap(180, 305);
-    await waitForSave(page, save => save.tutorial === 1 && save.work === 1);
+    await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
     await holdSite(page, context, engine);
-    await page.touchscreen.tap(331, 495);
+    await page.touchscreen.tap(331, 526);
     const purchased = await waitForSave(page, save => save.levels.dig === 1);
     await loadGame(page, true);
     await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);

@@ -11,7 +11,7 @@ const contract = preload("res://scripts/contract.gd")
 const save_store = preload("res://scripts/save_store.gd")
 const offline = preload("res://scripts/offline.gd")
 const Events = preload("res://scripts/events.gd")
-const HQ_COSTS := [180, 1250]
+static var HQ_COSTS: Array = catalog.balance.headquarters_prices
 const HQ_NAMES := ["Garden shed", "Site cabin", "Small office"]
 
 var state := save_store.fresh()
@@ -37,12 +37,12 @@ func manual(held: bool = false) -> void:
 	var tutorial_step: bool = state.tutorial == 0 or (state.tutorial == 1 and held)
 	if tutorial_step:
 		state.tutorial += 1
-	advance(production.manual(self), true)
+	advance(production.manual(self), true, contract.base_pay(self) * catalog.balance.manual_pay)
 	if tutorial_step:
 		checkpoint.emit()
 
-func advance(work: float, by_hand: bool = false) -> void:
-	var result := contract.progress(self, work)
+func advance(work: float, by_hand: bool, pay_per_work: float) -> void:
+	var result := contract.progress(self, work, pay_per_work)
 	if result.stage:
 		if state.tutorial == 5:
 			state.tutorial = 6
@@ -57,8 +57,11 @@ func advance(work: float, by_hand: bool = false) -> void:
 
 func tick(delta: float) -> void:
 	event_state.tick(delta, self)
-	advance(production.automatic(self) * delta)
-	if state.tutorial == 4 and production.automatic(self) > 0.0:
+	var output := production.sources(self, false)
+	var rate := output.dot(Vector2.ONE)
+	if rate > 0.0:
+		advance(rate * delta, false, production.income_for_sources(self, output) / rate)
+	if state.tutorial == 4 and rate > 0.0:
 		state.tutorial = 5
 		checkpoint.emit()
 
@@ -74,6 +77,11 @@ func buy(item: Dictionary, amount: int, automatic: bool = false) -> bool:
 		return false
 	state.balance -= order.cost
 	state.allowance = minf(state.balance, state.allowance - (order.cost if automatic else 0))
+	if not state.done:
+		if item.scope=="crew" or item.id=="temp":
+			state.hires += order.count
+		if item.scope=="machine":
+			state.purchases += order.count
 	state.levels[item.id] = level(item.id) + order.count
 	if state.tutorial == 2 and item.id == "dig":
 		state.tutorial = 3
@@ -116,6 +124,12 @@ func start_next() -> bool:
 	for item: Dictionary in catalog.upgrades:
 		if item.scope == "site":
 			state.levels.erase(item.id)
+	state.earned = 0.0
+	state.bonus = 0.0
+	state.partial = false
+	state.purchases = 0
+	state.hires = 0
+	state.employed = 0
 	state.site += 1
 	state.stage = 0
 	state.work = 0.0

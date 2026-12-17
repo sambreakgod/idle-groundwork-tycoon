@@ -9,24 +9,24 @@
   ],
   "playable": [
     {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160, "stages": [
-      ["Clear rubbish and weeds", "rubbish", "earth", 20, 30],
-      ["Dig out unwanted soil", "earth", "pit", 42, 65],
-      ["Level the ground", "pit", "graded", 58, 90],
-      ["Lay the lawn", "graded", "lawn", 75, 130]
+      ["Clear rubbish and weeds", "rubbish", "earth", 120, 30],
+      ["Dig out unwanted soil", "earth", "pit", 230, 65],
+      ["Level the ground", "pit", "graded", 520, 90],
+      ["Lay the lawn", "graded", "lawn", 790, 130]
     ]},
     {"address": "7 Rowan Close", "pay": 4, "bonus": 600, "stages": [
-      ["Excavate the drive", "old", "pit", 150, 100],
-      ["Deliver aggregate", "pit", "gravel", 185, 145],
-      ["Spread and compact", "gravel", "compacted", 225, 180],
-      ["Lay the block paving", "compacted", "paving", 260, 215],
-      ["Finish the edging", "paving", "edged", 275, 240]
+      ["Excavate the drive", "old", "pit", 800, 100],
+      ["Deliver aggregate", "pit", "gravel", 960, 145],
+      ["Spread and compact", "gravel", "compacted", 1250, 180],
+      ["Lay the block paving", "compacted", "paving", 1600, 215],
+      ["Finish the edging", "paving", "edged", 1800, 240]
     ]},
     {"address": "42 Foxglove Road", "pay": 6.5, "bonus": 2200, "stages": [
-      ["Excavate trenches", "lawn", "trench", 395, 270],
-      ["Lay drainage pipes", "trench", "pipe", 490, 350],
-      ["Fit inspection chambers", "pipe", "chambers", 545, 430],
-      ["Backfill trenches", "chambers", "graded", 645, 520],
-      ["Restore the garden", "graded", "restored", 750, 700]
+      ["Excavate trenches", "lawn", "trench", 2800, 270],
+      ["Lay drainage pipes", "trench", "pipe", 3450, 350],
+      ["Fit inspection chambers", "pipe", "chambers", 4300, 430],
+      ["Backfill trenches", "chambers", "graded", 5400, 520],
+      ["Restore the garden", "graded", "restored", 6600, 700]
     ]}
   ]
 }

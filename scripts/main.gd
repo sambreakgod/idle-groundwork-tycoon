@@ -3,13 +3,13 @@ extends Control
 const Game = preload("res://scripts/game.gd")
 const View = preload("res://scripts/site_view.gd")
 const Audio = preload("res://scripts/audio.gd")
-const BG := Color("#151f21")
-const PANEL := Color("#233134")
-const CARD := Color("#2b3a3d")
+const BG := Color("#151b24")
+const PANEL := Color("#212c38")
+const CARD := Color("#2b3847")
 const INK := Color("#f3f0e5")
 const MUTE := Color("#becdc6")
-const GOLD := Color("#ffce61")
-const GREEN := Color("#bce784")
+const GOLD := Color("#ffcf36")
+const GREEN := Color("#80e99a")
 const DARK := Color("#253729")
 const TUTORIAL := [
 	"Tap the site to work. Every action earns pounds.",
@@ -33,7 +33,9 @@ var title: Label
 var stage: Label
 var meter: ProgressBar
 var hint: Label
-var work_footer: HBoxContainer
+var celebration := 0.0
+var target_progress := 0.0
+var report_pending := false
 var nav: Array[Button] = []
 var prices: Array[Dictionary] = []
 var bulk_buttons: Array[Button] = []
@@ -96,6 +98,13 @@ func _process(delta: float) -> void:
 	if stopped:
 		return
 	game.tick(delta)
+	if is_instance_valid(meter):
+		meter.value = lerpf(meter.value,target_progress,1.0-exp(-12.0*delta))
+	if celebration>0:
+		celebration = maxf(0,celebration-delta)
+	if report_pending and celebration==0 and not is_instance_valid(overlay):
+		report_pending = false
+		show_report()
 	refresh_timer += delta
 	save_timer += delta
 	reinvest_timer += delta
@@ -213,28 +222,19 @@ func build_shell() -> void:
 	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	badge.custom_minimum_size = Vector2(83,83)
 	top.add_child(badge)
-	var identify := box(true,1)
-	expand(identify)
-	top.add_child(identify)
-	identify.add_child(label("IDLE GROUNDWORKS",38,INK,true))
-	identify.add_child(label("TYCOON",23,GOLD,true))
-	var settings := action("Settings",open_settings)
-	settings.custom_minimum_size.x = 138
-	top.add_child(settings)
-	var summary := panel(root)
-	var stats := box(false,16)
-	summary.add_child(stats)
 	var cash_box := box(true,0)
 	expand(cash_box)
-	stats.add_child(cash_box)
-	cash_box.add_child(label("COMPANY BALANCE",21,MUTE,true))
-	balance = label("£0",48,GOLD,true)
+	top.add_child(cash_box)
+	cash_box.add_child(label("BALANCE",23,MUTE,true))
+	balance = label("£0",52,GOLD,true)
 	cash_box.add_child(balance)
 	var rate_box := box(true,0)
-	stats.add_child(rate_box)
-	rate_box.add_child(label("AUTOMATED INCOME",21,MUTE,true))
-	rate = label("£0.0 / sec",37,GREEN,true)
+	expand(rate_box)
+	top.add_child(rate_box)
+	rate_box.add_child(label("CREW INCOME",23,MUTE,true))
+	rate = label("",39,GREEN,true)
 	rate_box.add_child(rate)
+	top.add_child(action("Settings",open_settings))
 	content = box(true,14)
 	expand(content,true)
 	root.add_child(content)
@@ -242,7 +242,7 @@ func build_shell() -> void:
 	root.add_child(bottom)
 	for i in range(4):
 		var item := action(["Site","Company","Machinery","Contracts"][i], switch_tab.bind(i),i == 0)
-		item.custom_minimum_size.y = 96
+		item.custom_minimum_size.y = 112
 		expand(item)
 		bottom.add_child(item)
 		nav.append(item)
@@ -275,6 +275,8 @@ func rebuild_with_effects(previous_effects: Array[Dictionary]) -> void:
 	rebuild()
 	if is_instance_valid(view):
 		view.effects = previous_effects
+		if celebration > 0 and previous_effects.is_empty():
+			view.feedback("contract",0)
 
 func rebuild() -> void:
 	if not is_instance_valid(content):
@@ -293,6 +295,8 @@ func rebuild() -> void:
 	hq_cost = null
 	for i in range(nav.size()):
 		button_style(nav[i],i == tab)
+		if i==tab:
+			nav[i].add_theme_stylebox_override("normal",round_box(GOLD,17))
 	match tab:
 		0: build_site()
 		1: build_company()
@@ -310,28 +314,34 @@ func field_view(height: float, headquarters: bool = false) -> void:
 	content.add_child(view)
 
 func build_site() -> void:
-	var job := box(true,3)
+	var job := box(true,6)
 	panel(content).add_child(job)
-	title = label("",45,INK,true)
-	job.add_child(title)
-	stage = label("",28,MUTE)
+	var heading := box(false,15)
+	job.add_child(heading)
+	title = label("",46,INK,true)
+	expand(title)
+	heading.add_child(title)
+	heading.add_child(label("JOB  %02d" % (game.state.site+1),27,GOLD,true))
+	stage = label("",32,MUTE)
 	job.add_child(stage)
 	meter = ProgressBar.new()
 	meter.show_percentage = false
 	meter.max_value = 1.0
+	meter.step = 0.001
 	meter.custom_minimum_size.y = 18
 	meter.add_theme_stylebox_override("background",round_box(BG,8))
 	meter.add_theme_stylebox_override("fill",round_box(GOLD,8))
 	job.add_child(meter)
-	field_view(740)
+	field_view(880)
 	var strip := panel(content,Color("#314442"),14)
-	hint = label("",25,INK,true)
+	hint = label("",29,INK,true)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	strip.add_child(hint)
 	if game.state.done:
 		next_button(content)
 	var switches := box(false,9)
 	content.add_child(switches)
-	var name_label := label("SITE SHOP",27,GOLD,true)
+	var name_label := label("UPGRADES",27,GOLD,true)
 	expand(name_label)
 	switches.add_child(name_label)
 	add_bulk(switches)
@@ -343,7 +353,7 @@ func build_site() -> void:
 func add_bulk(parent: BoxContainer) -> void:
 	for amount: int in [1,10,100,0]:
 		var control := action("MAX" if amount == 0 else "×%d" % amount, set_bulk.bind(amount), bulk == amount)
-		control.custom_minimum_size = Vector2(105,70)
+		control.custom_minimum_size = Vector2(125,94)
 		parent.add_child(control)
 		bulk_buttons.append(control)
 
@@ -372,24 +382,31 @@ func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false
 	card.add_child(row)
 	var icon := preload("res://scripts/shop_icon.gd").new()
 	icon.kind = item.icon
-	icon.custom_minimum_size = Vector2(66,66)
+	icon.custom_minimum_size = Vector2(98,98)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 	var names := box(true,1)
 	expand(names)
 	row.add_child(names)
-	var line := label(item.name,33,INK,true)
+	var line := label(item.name,36,INK,true)
+	line.clip_text = true
 	names.add_child(line)
-	var perk := label(item.perk,25,MUTE)
+	var perk := label(item.perk,28,MUTE)
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(perk)
 	var buy := action("",buy_item.bind(item),true)
-	buy.custom_minimum_size.x = 225
+	buy.custom_minimum_size = Vector2(235,108)
 	row.add_child(buy)
 	prices.append({"item":item,"name":line,"button":buy})
 
 func buy_item(item: Dictionary) -> void:
-	game.buy(item,bulk)
+	if game.buy(item,bulk) and not game.state.reduced_motion:
+		for entry in prices:
+			if entry.item.id==item.id:
+				var button: Button = entry.button
+				button.pivot_offset = button.size*0.5
+				button.scale = Vector2.ONE*0.86
+				button.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(button,"scale",Vector2.ONE,0.26)
 	update_display()
 
 func section(parent: Node, heading: String, detail: String = "") -> void:
@@ -479,12 +496,37 @@ func build_contracts() -> void:
 			index += 1
 
 func next_button(parent: Node) -> void:
-	if game.state.site + 1 < game.catalog.contracts.playable.size():
-		parent.add_child(action("Review next contract  →",confirm_next,true))
+	parent.add_child(action("View contract report",show_report,true))
+
+func show_report() -> void:
+	if celebration>0 or not game.state.done:
+		return
+	var sheet := modal("Job signed off!",game.catalog.title(game.state.site))
+	var stats := game.state
+	var rows := [
+		["Total contract earnings",game.economy.pounds(stats.earned,1)],
+		["Completion bonus included",game.economy.pounds(stats.bonus,1)],
+		["Workers on site",str(stats.employed)],
+		["Machinery purchased",str(stats.purchases)]
+	]
+	if stats.partial and stats.earned == 0:
+		rows.clear()
+		sheet.add_child(label("No figures recorded for this earlier job",30,MUTE))
+	for line in rows:
+		var row := box(false,12)
+		sheet.add_child(row)
+		var caption := label(line[0],32,MUTE)
+		expand(caption)
+		row.add_child(caption)
+		row.add_child(label(line[1],37,GREEN,true))
+	if stats.partial and stats.earned > 0:
+		sheet.add_child(label("Figures recorded since the save update",26,MUTE))
+	if stats.site+1 < game.catalog.contracts.playable.size():
+		sheet.add_child(label("Up next   •   "+game.catalog.title(stats.site+1),35,GOLD,true))
+		sheet.add_child(action("Review next contract",confirm_next,true))
 	else:
-		var final_tag := label("All prototype contracts complete",31,GREEN,true)
-		final_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		parent.add_child(final_tag)
+		sheet.add_child(label("All three contracts complete",34,GOLD,true))
+	sheet.add_child(action("Back to site",dismiss))
 
 func confirm_next() -> void:
 	var name_text: String = game.catalog.title(game.state.site + 1)
@@ -499,13 +541,15 @@ func confirm_next() -> void:
 func update_display() -> void:
 	if not is_instance_valid(balance):
 		return
-	balance.text = game.economy.pounds(game.state.balance)
-	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic(game) * game.site_data().pay * (1 + game.level("pay") * 0.12),1)
+	balance.text = game.economy.pounds(game.state.balance,1)
+	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(stage):
 		title.text = game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
 		stage.text = "Contract complete" if game.state.done else "%d / %d    %s     %d%%" % [game.state.stage+1,game.site_data().stages.size(),game.stage_data()[0],roundi(fraction*100)]
-		meter.value = fraction
+		if fraction < target_progress or game.state.reduced_motion:
+			meter.value = fraction
+		target_progress = fraction
 		var event = game.event_state
 		if not event.id.is_empty():
 			hint.text = "%s  •  %s  %ds" % [event.definition.label,event.definition.hint,ceili(event.timer)]
@@ -519,7 +563,7 @@ func update_display() -> void:
 		elif event.boost > 0.0:
 			hint.text = "Crew boost  •  +50%% automatic work for %ds" % ceili(event.boost)
 		else:
-			hint.text = "Job signed off" if game.state.done else "PAY PER WORK UNIT   %s" % game.economy.pounds(game.site_data().pay*(1.0+game.level("pay")*0.12),1)
+			hint.text = "Job signed off" if game.state.done else "MANUAL PAY PER WORK UNIT   %s" % game.economy.pounds(game.contract.base_pay(game) * game.catalog.balance.manual_pay,2)
 	for p: Dictionary in prices:
 		var item: Dictionary = p.item
 		var level := game.level(item.id)
@@ -548,6 +592,8 @@ func feedback(kind: String,amount: float) -> void:
 		var terrain: String = game.stage_data()[2]
 		if terrain in ["pit","trench"]:
 			sound = "dig"
+		elif terrain in ["pipe","gravel"]:
+			sound = terrain
 		elif terrain in ["paving","edged","chambers"]:
 			sound = "impact"
 		elif game.level("mini") > 0 and randi() % 3 == 0:
@@ -558,6 +604,10 @@ func feedback(kind: String,amount: float) -> void:
 	if kind == "stage":
 		notify("Stage complete  •  +" + game.economy.pounds(amount),2.2)
 	elif kind == "contract":
+		celebration = 0.3 if game.state.reduced_motion else 1.2
+		report_pending = true
+		if tab!=0:
+			tab = 0
 		notify("Contract signed off  •  +" + game.economy.pounds(amount),3.0)
 	elif kind == "event":
 		notify("Found Alfie!  +" + game.economy.pounds(amount) if amount > 0 else "Crew boost active",2.7)
@@ -600,16 +650,18 @@ func dismiss() -> void:
 		overlay = null
 
 func welcome_back() -> void:
+	report_pending = game.state.done
 	var sheet := modal("Welcome back", "Your crew earned %s and completed %.1f work across %d finished stage(s).%s" % [
 		game.economy.pounds(pending_offline.cash), pending_offline.work, pending_offline.stages,
 		" The current contract is signed off." if pending_offline.done else ""])
 	sheet.add_child(action("Back to work",func() -> void:
 		pending_offline.clear()
 		dismiss(),true))
-	sheet.add_child(action("Simulated ad  •  Double offline cash",func() -> void:
+	sheet.add_child(action("Simulated ad  •  Offline cash bonus",func() -> void:
 		if pending_offline.is_empty():
 			return
-		var reward: float = pending_offline.cash
+		var tuning: Dictionary = game.catalog.balance.ads
+		var reward := minf(pending_offline.cash * tuning.offline_cash_fraction, game.site_data().pay * tuning.offline_cap_work_units)
 		pending_offline.clear()
 		game.credit(reward)
 		save()
@@ -669,12 +721,12 @@ func open_settings() -> void:
 		rebuild()))
 	sheet.add_child(action("Simulated ad  •  Test cash reward",func() -> void:
 		var now := int(Time.get_unix_time_from_system())
-		if now < ad_available:
+		if now < game.state.ad_available:
 			notify("Test reward is available again shortly",3.0)
 			dismiss()
 			return
-		ad_available = now + 60
-		var reward := float(game.site_data().pay) * 12
+		game.state.ad_available = now + int(game.catalog.balance.ads.cooldown_seconds)
+		var reward: float = float(game.site_data().pay) * game.catalog.balance.ads.cash_work_units
 		game.credit(reward)
 		save()
 		dismiss()
@@ -682,12 +734,11 @@ func open_settings() -> void:
 	sheet.add_child(action("Reset local save",confirm_reset))
 	sheet.add_child(action("Close",dismiss,true))
 
-var ad_available := 0
-
 func confirm_reset() -> void:
 	var sheet := modal("Reset local save?","Your contracts, upgrades and settings on this device will be erased.")
 	sheet.add_child(action("Erase progress",func() -> void:
 		dismiss()
+		report_pending = false
 		game.state = game.save_store.fresh()
 		game.event_state = Game.Events.new()
 		pending_offline.clear()
