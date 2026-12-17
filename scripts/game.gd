@@ -1,0 +1,127 @@
+extends RefCounted
+
+signal checkpoint
+signal feedback(kind: String, amount: float)
+signal structure_changed
+
+const catalog = preload("res://scripts/catalog.gd")
+const economy = preload("res://scripts/economy.gd")
+const production = preload("res://scripts/production.gd")
+const contract = preload("res://scripts/contract.gd")
+const save_store = preload("res://scripts/save_store.gd")
+const offline = preload("res://scripts/offline.gd")
+const Events = preload("res://scripts/events.gd")
+const HQ_COSTS := [180, 1250]
+const HQ_NAMES := ["Garden shed", "Site cabin", "Small office"]
+
+var state := save_store.fresh()
+var event_state := Events.new()
+
+func site_data() -> Dictionary:
+	return catalog.contracts.playable[state.site]
+
+func stage_data() -> Array:
+	return site_data().stages[state.stage]
+
+func level(id: String) -> int:
+	return int(state.levels.get(id, 0))
+
+func credit(amount: float) -> void:
+	state.balance += amount
+	if state.auto:
+		state.allowance += amount * state.spend / 100.0
+
+func manual(held: bool = false) -> void:
+	if state.done:
+		return
+	var tutorial_step := state.tutorial == 0 or (state.tutorial == 1 and held)
+	if tutorial_step:
+		state.tutorial += 1
+	advance(production.manual(self), true)
+	if tutorial_step:
+		checkpoint.emit()
+
+func advance(work: float, by_hand: bool = false) -> void:
+	var result := contract.progress(self, work)
+	if result.stage:
+		if state.tutorial == 5:
+			state.tutorial = 6
+		if state.done:
+			event_state.clear()
+		feedback.emit("contract" if state.done else "stage", result.pay)
+		checkpoint.emit()
+		if state.done:
+			structure_changed.emit()
+	elif by_hand and result.work > 0:
+		feedback.emit("work", result.pay)
+
+func tick(delta: float) -> void:
+	event_state.tick(delta, self)
+	advance(production.automatic(self) * delta)
+	if state.tutorial == 4 and production.automatic(self) > 0.0:
+		state.tutorial = 5
+		checkpoint.emit()
+
+func quote(item: Dictionary, amount: int, budget: float = -1.0) -> Dictionary:
+	return economy.quote(item, level(item.id), amount, state.balance if budget < 0 else budget, level("discount"))
+
+func buy(item: Dictionary, amount: int, automatic: bool = false) -> bool:
+	if state.site < item.get("site", 0) or (state.done and item.scope == "site"):
+		return false
+	var budget := minf(state.balance, state.allowance) if automatic else float(state.balance)
+	var order := quote(item, amount, budget)
+	if order.count <= 0 or order.cost > budget:
+		return false
+	state.balance -= order.cost
+	state.allowance = minf(state.balance, state.allowance - (order.cost if automatic else 0))
+	state.levels[item.id] = level(item.id) + order.count
+	if state.tutorial == 2 and item.id == "dig":
+		state.tutorial = 3
+	if state.tutorial == 3 and item.id == "crew":
+		state.tutorial = 4
+	if not automatic:
+		feedback.emit("purchase", 0)
+	checkpoint.emit()
+	return true
+
+func reinvest() -> void:
+	if not state.auto or state.hq < 2:
+		return
+	var choice: Dictionary = {}
+	var lowest := INF
+	for item: Dictionary in catalog.upgrades:
+		if item.scope == "site" or state.site < item.get("site", 0):
+			continue
+		var order := quote(item, 1)
+		if order.count == 1 and order.cost < lowest:
+			choice = item
+			lowest = order.cost
+	if not choice.is_empty():
+		buy(choice, 1, true)
+
+func expand_hq() -> bool:
+	if state.hq >= HQ_COSTS.size() or state.balance < HQ_COSTS[state.hq]:
+		return false
+	state.balance -= HQ_COSTS[state.hq]
+	state.allowance = minf(state.allowance, state.balance)
+	state.hq += 1
+	feedback.emit("purchase", 0)
+	checkpoint.emit()
+	structure_changed.emit()
+	return true
+
+func start_next() -> bool:
+	if not state.done or state.site + 1 >= catalog.contracts.playable.size():
+		return false
+	for item: Dictionary in catalog.upgrades:
+		if item.scope == "site":
+			state.levels.erase(item.id)
+	state.site += 1
+	state.stage = 0
+	state.work = 0.0
+	state.done = false
+	state.tutorial = 6
+	event_state = Events.new()
+	checkpoint.emit()
+	structure_changed.emit()
+	return true

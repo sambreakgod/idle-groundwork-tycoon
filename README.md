@@ -1,1 +1,52 @@
-# idle-groundwork-tycoon
+# Idle Groundworks Tycoon
+
+A portrait construction idle game by BreakGod Studios. Start with a shovel at 18 Bramble Lane and build up a crew, a fleet and a company headquarters. Work by tapping or holding the site, then let the crew earn pounds and move the job forward automatically.
+
+## Run locally
+
+Use **Godot 4.3 stable** with the Compatibility renderer. Open `project.godot` in Godot and press **F6** from `main.tscn` or **F5** from anywhere. Desktop mouse and mobile touch use the same game controls.
+
+On Linux x86-64, the repository installer downloads the official editor and single-threaded web templates, verifies their SHA-512 digests and writes a local launcher. It requires Bash, curl, unzip and GNU coreutils.
+
+```sh
+bash tools/setup-godot.sh
+.runtime/godot-4.3/godot --editor
+```
+
+On other platforms, install [Godot 4.3 stable and matching export templates](https://godotengine.org/download/archive/4.3-stable/) and substitute your Godot executable in the commands below. Browser saves are stored per browser profile and origin. The native editor build uses Godot's per-user data folder.
+
+## Play the prototype
+
+- Follow the new-save tutorial and buy a sharp shovel and your first apprentice. Use Site to speed up the current job, Company to build long-term capacity, and Machinery to buy plant that follows the crew.
+- Complete Garden Clearance, Driveway and Garden Drainage. Each job changes appearance as stages finish. Confirm the next contract to move the company. The Contracts screen shows the 27 future jobs across all six chapters.
+- Remodel the garden shed into a site cabin and then a small office. Configure the accountant at the office to spend a selected share of new earnings on the cheapest available permanent purchase.
+- Workers accrue offline progress at reduced efficiency, up to eight hours by default. Night shift upgrades raise the limit to 24 hours. Offline work ends at contract sign-off.
+- Find Alfie, fix a broken digger or rally the crew at tea break. Settings include music and effects levels, reduced motion, tutorial restart and confirmed save reset. The clearly marked simulated ad buttons let you test rewards.
+
+## Test and export
+
+```sh
+.runtime/godot-4.3/godot --headless --editor --import --quit
+.runtime/godot-4.3/godot --headless --quit-after 20
+.runtime/godot-4.3/godot --headless --script tests/prototype_test.gd
+mkdir -p build/web
+.runtime/godot-4.3/godot --headless --export-release Web build/web/index.html
+python3 -m http.server 4173 --directory build/web
+```
+
+Open `http://localhost:4173/` using an up-to-date WebGL 2 browser. The headless suite covers the campaign, economy, accountant, events, saves, offline settlement and the main scene's input path. Serve the export over HTTP so the browser can load the game files. Single-threaded web export supports static hosting without cross-origin isolation headers.
+
+## GitHub Pages
+
+1. In the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+2. The workflow validates pull requests and creates a web export artifact. A push to `main` after merge, or a manual workflow run from `main`, can deploy through the `github-pages` environment.
+3. Check the Actions deployment result and open the published site. The expected URL is [sambreakgod.github.io/idle-groundwork-tycoon](https://sambreakgod.github.io/idle-groundwork-tycoon/).
+
+Android export requires the matching full templates, Android SDK and signing configuration. iOS export requires the matching templates, macOS, Xcode and an Apple team. Export presets supply the bundle identifiers and the project specifies portrait orientation.
+
+## Extend the game
+
+- `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting terrain, resulting terrain, required work and payout. New terrain types can be drawn in `scripts/site_view.gd`.
+- `data/upgrades.json` and `data/events.json` define costs, growth, unlocks and event timing. Economy, production, contracts, offline progress, persistence, events, audio and presentation live in separate GDScript modules.
+- The current artwork is original procedural vector art, with synthesised sound effects and music. Contractor and stage variety, animation depth and the difficulty curve are the next areas to tune with player feedback.
+- Phone hardware, mobile Safari, Android packages and iOS packages require device and signing validation before release. The browser build uses local storage through Godot, so clearing site data removes the save. Ads are simulated.

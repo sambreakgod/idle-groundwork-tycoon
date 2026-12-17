@@ -1,0 +1,5 @@
+[
+  {"id":"apprentice", "label":"Where’s Alfie?", "hint":"Find and tap the apprentice.", "hits":1, "duration":16, "site":0},
+  {"id":"digger", "label":"Digger’s packed in", "hint":"Tap the flashing digger six times.", "hits":6, "duration":16, "site":1},
+  {"id":"tea", "label":"Time for a brew", "hint":"Tap the kettle to rally the crew.", "hits":1, "duration":16, "site":0}
+]
