@@ -94,7 +94,8 @@ async function checkMobile(engine, device) {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error' || /SCRIPT ERROR:/.test(message.text())) {
-        errors.push(message.text());
+        const source = message.location().url;
+        errors.push(source ? `${message.text()} (${source})` : message.text());
       }
     });
     await loadGame(page);
@@ -132,6 +133,7 @@ async function checkMobile(engine, device) {
     await checkMobile(chromium, 'Pixel 7');
   }
 })().catch(error => {
-  console.error(error);
+  console.error(error.stack);
+  console.error(error.message);
   process.exitCode = 1;
 });
