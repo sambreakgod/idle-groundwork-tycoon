@@ -28,5 +28,6 @@ static func progress(game, units: float, pay_per_work: float) -> Dictionary:
 			game.state.stage += 1
 			game.state.work = 0.0
 	game.state.earned += pay
+	game.state.revenue += pay
 	game.credit(pay)
 	return {"work": applied, "stage": finished, "pay": pay}

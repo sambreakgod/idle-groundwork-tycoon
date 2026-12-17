@@ -9,24 +9,44 @@
   ],
   "playable": [
     {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160, "stages": [
-      ["Clear rubbish and weeds", "rubbish", "earth", 120, 30],
-      ["Dig out unwanted soil", "earth", "pit", 230, 65],
-      ["Level the ground", "pit", "graded", 520, 90],
-      ["Lay the lawn", "graded", "lawn", 790, 130]
+      ["Clear rubbish and weeds", "rubbish", "earth", 120, 30, "", 30, "m² cleared"],
+      ["Dig out unwanted soil", "earth", "pit", 230, 65, "", 7, "m³ soil excavated"],
+      ["Level the ground", "pit", "graded", 520, 90, "", 30, "m² ground levelled"],
+      ["Lay the lawn", "graded", "lawn", 790, 130, "", 30, "m² turf laid"]
     ]},
     {"address": "7 Rowan Close", "pay": 4, "bonus": 600, "stages": [
-      ["Excavate the drive", "old", "pit", 800, 100],
-      ["Deliver aggregate", "pit", "gravel", 960, 145],
-      ["Spread and compact", "gravel", "compacted", 1250, 180],
-      ["Lay the block paving", "compacted", "paving", 1600, 215],
-      ["Finish the edging", "paving", "edged", 1800, 240]
+      ["Excavate the drive", "old", "pit", 800, 100, "", 12, "m³ soil excavated"],
+      ["Deliver aggregate", "pit", "gravel", 960, 145, "", 18, "t aggregate delivered"],
+      ["Spread and compact", "gravel", "compacted", 1250, 180, "", 45, "m² sub-base compacted"],
+      ["Lay the block paving", "compacted", "paving", 1600, 215, "", 45, "m² block paving laid"],
+      ["Finish the edging", "paving", "edged", 1800, 240, "", 26, "m edging finished"]
     ]},
     {"address": "42 Foxglove Road", "pay": 6.5, "bonus": 2200, "stages": [
-      ["Excavate trenches", "lawn", "trench", 2800, 270],
-      ["Lay drainage pipes", "trench", "pipe", 3450, 350],
-      ["Fit inspection chambers", "pipe", "chambers", 4300, 430],
-      ["Backfill trenches", "chambers", "graded", 5400, 520],
-      ["Restore the garden", "graded", "restored", 6600, 700]
+      ["Excavate trenches", "lawn", "trench", 2800, 270, "", 18, "m³ soil excavated"],
+      ["Lay drainage pipes", "trench", "pipe", 3450, 350, "", 27, "m drainage laid"],
+      ["Fit inspection chambers", "pipe", "chambers", 4300, 430, "", 6, "chambers installed"],
+      ["Backfill trenches", "chambers", "graded", 5400, 520, "", 15, "m³ soil backfilled"],
+      ["Restore the garden", "graded", "restored", 6600, 700, "", 40, "m² garden restored"]
+    ]},
+    {"address": "12 Hawthorn Mews", "pay": 7.5, "bonus": 3400, "stages": [
+      ["Remove existing turf", "lawn", "turf_cut", 6200, 620, "clear", 54, "m² turf lifted"],
+      ["Excavate to formation level", "turf_cut", "formation", 7800, 780, "excavate", 14, "m³ soil excavated"],
+      ["Install edging", "formation", "patio_edge", 8300, 825, "pave", 31, "m edging installed"],
+      ["Deliver and spread Type 1 aggregate", "patio_edge", "patio_type1", 9300, 920, "aggregate", 19, "t Type 1 spread"],
+      ["Compact the sub-base", "patio_type1", "patio_rolled", 9600, 955, "compact", 54, "m² sub-base compacted"],
+      ["Lay paving slabs", "patio_rolled", "slabs", 10800, 1080, "pave", 54, "m² slabs laid"],
+      ["Complete finishing work", "slabs", "patio_done", 11200, 1120, "finish", 54, "m² joints finished"]
+    ]},
+    {"address": "6 Larch Avenue", "pay": 8.5, "bonus": 5800, "stages": [
+      ["Clear the working area", "rubbish", "earth", 8500, 850, "clear", 62, "m² area cleared"],
+      ["Mark out foundations", "earth", "set_out", 10200, 1020, "setout", 28, "m foundations marked"],
+      ["Excavate foundation trenches", "set_out", "footings", 12500, 1250, "excavate", 24, "m³ soil excavated"],
+      ["Pour concrete foundations", "footings", "concrete_footings", 14000, 1400, "concrete", 16, "m³ concrete poured"],
+      ["Build foundation blockwork", "concrete_footings", "blocks", 15200, 1520, "brick", 185, "blocks laid"],
+      ["Install drainage", "blocks", "extension_pipe", 16800, 1680, "drain", 21, "m drainage installed"],
+      ["Backfill and compact", "extension_pipe", "extension_fill", 18300, 1830, "compact", 26, "t fill compacted"],
+      ["Install the concrete floor slab", "extension_fill", "floor_slab", 20000, 2000, "concrete", 12, "m³ slab poured"],
+      ["Complete the extension", "floor_slab", "extension_done", 22800, 2280, "finish", 42, "m² extension completed"]
     ]}
   ]
 }

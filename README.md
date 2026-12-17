@@ -18,7 +18,8 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 ## Play the prototype
 
 - Follow the new-save tutorial and buy a sharp shovel and your first apprentice. Use Site to speed up the current job, Company to build long-term capacity, and Machinery to buy plant that follows the crew.
-- Complete Garden Clearance, Driveway and Garden Drainage. Each job changes appearance as stages finish. Confirm the next contract to move the company. The Contracts screen shows the 27 future jobs across all six chapters.
+- Complete Garden Clearance, Driveway, Garden Drainage, Patio and House Extension. Each job changes appearance as stages finish. Confirm the next contract to move the company. The Contracts screen shows the 25 future jobs across all six chapters.
+- Buy and upgrade machinery from the company fleet. Qualified employees are assigned automatically when available. The Company menu tracks milestones, each worth 1% additional work output from Patio onward.
 - Remodel the garden shed into a site cabin and then a small office. Configure the accountant at the office to spend a selected share of new earnings on the cheapest available permanent purchase.
 - Workers accrue offline progress at reduced efficiency, up to eight hours by default. Night shift upgrades raise the limit to 24 hours. Offline work ends at contract sign-off.
 - Find Alfie, fix a broken digger or rally the crew at tea break. Settings include music and effects levels, reduced motion, tutorial restart and confirmed save reset. The clearly marked simulated ad buttons let you test rewards.
@@ -29,7 +30,7 @@ The plot changes in sections as the crew works. Taps and holds share a work inte
 
 Tune production, cash rates, prices, workload, bonuses, offline efficiency and optional rewards in `data/balance.json`. The contract and upgrade catalogues supply base workloads and prices. The optional simulated offline ad adds 25% cash up to a site-specific cap. The simulated cash ad has a ten-minute cooldown that persists across reloads.
 
-The repeatable headless run holds through the first stage, then alternates between manual work and automation. It buys a fixed sequence of upgrades as funds allow, with no events or ad rewards. In that run the first shovel upgrade arrives at 1:55, the apprentice at 7:31, the first stage at 15:15 and the first equipment purchase (wheelbarrow) at 50:14. Garden Clearance takes about 1h 52m, Driveway 3h 51m and Garden Drainage 7h 49m, measured from each job's start. Actual times vary with purchase order and time spent actively working.
+The repeatable headless run holds through the first stage, then alternates between manual work and automation. It buys a fixed sequence of upgrades as funds allow, with no events or ad rewards. In that run the first shovel upgrade arrives at 1:55, the apprentice at 7:31, the first stage at 15:15 and the first equipment purchase (wheelbarrow) at 50:14. Garden Clearance takes about 1h 52m, Driveway 3h 51m and Garden Drainage 7h 49m, measured from each job's start. In the same run Patio takes about 14h 21m and House Extension 28h 25m. Actual times vary with purchase order and time spent actively working. Older saves count the current job’s recorded gross pay toward lifetime revenue. Earlier completed jobs still count toward contract milestones.
 
 ## Test and export
 
@@ -54,7 +55,7 @@ Android export requires the matching full templates, Android SDK and signing con
 
 ## Extend the game
 
-- `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting terrain, resulting terrain, required work and payout. Extend the cached terrain in `scripts/plot.gd` and animated actors in `scripts/site_view.gd`.
+- `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting and resulting terrain, work, payout, activity and display quantity. Machinery and specialists list their strongest activities in `data/upgrades.json`. Extend the cached terrain in `scripts/plot.gd` and animated actors in `scripts/site_view.gd`.
 - `data/upgrades.json` and `data/events.json` define costs, growth, unlocks and event timing. Economy, production, contracts, offline progress, persistence, events, audio and presentation live in separate GDScript modules.
 - The current artwork is original illustrated sprites and procedural vector art, with synthesised sound effects and music. Contractor and stage variety, animation depth and the difficulty curve are the next areas to tune with player feedback.
 - The browser checks use desktop engines with mobile viewport and input emulation. Check real iPhone Safari and Android Chrome before release. Linux WebKit can report a known Godot framebuffer blit error. The smoke test checks that the site renders and stays playable while continuing to fail on other browser errors. Native packages require separate device and signing validation. The browser build uses local storage through Godot, so clearing site data removes the save. Ads are simulated.

@@ -1,7 +1,7 @@
 extends "res://scripts/site_art.gd"
 
 # Keep the scenery draw list until work changes a section of the plot.
-const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png")]
+const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png"), preload("res://assets/lane3.png"), preload("res://assets/lane4.png")]
 const SURFACE = preload("res://assets/ground.png")
 const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb"]
 
@@ -34,6 +34,10 @@ func update_plot(game) -> void:
 					continue
 				if after == "chambers" and x not in [1,4,7]:
 					continue
+				if site >= 3 and after not in ["earth"] and (x not in range(1,8) or y not in range(4,8)):
+					continue
+				if after in ["set_out","footings","concrete_footings","blocks"] and x not in [1,7] and y not in [4,7]:
+					continue
 				var cell := Vector2i(x,y)
 				sections[cell] = cells.size()
 				cells.append(cell)
@@ -52,9 +56,16 @@ func _draw() -> void:
 	for y in range(3,9):
 		for x in range(9):
 			var rank: int = sections.get(Vector2i(x,y),cells.size())
-			terrain(x,y,after if rank < completed else before)
+			var on_plot := x in range(1,8) and y in range(4,8)
+			var adjacent := not on_plot or (x not in [1,7] and y not in [4,7])
+			var perimeter_stage := after in ["set_out","footings","concrete_footings","blocks"]
+			var surface := after if rank < completed or (site >= 3 and (not on_plot or (perimeter_stage and adjacent))) else before
+			terrain(x,y,surface)
 
 func terrain(x: int, y: int, kind: String) -> void:
+	if kind in PATIO or kind in EXTENSION:
+		draw_extension_tile(x, y, kind)
+		return
 	var p := iso(x,y) + Vector2(0,23)
 	var index := x + y * 9
 	var variation := (x * 19 + y * 47 + x*y*11) % 31
@@ -111,3 +122,55 @@ func terrain(x: int, y: int, kind: String) -> void:
 				line(q,tip+Vector2(2,1),Color("#b6d94b"),3)
 				if i==2 and index%2:
 					oval(tip,4,4,GOLD)
+
+
+const PATIO := {
+	"turf_cut":"earth", "formation":"pit", "patio_edge":"pit",
+	"patio_type1":"gravel", "patio_rolled":"compacted", "slabs":"kerb", "patio_done":"kerb",
+}
+const EXTENSION := {
+	"set_out":"earth", "footings":"earth", "concrete_footings":"earth", "blocks":"earth",
+	"extension_pipe":"earth", "extension_fill":"graded", "floor_slab":"compacted", "extension_done":"compacted",
+}
+
+func draw_extension_tile(x: int, y: int, kind: String) -> void:
+	var patio := kind in PATIO
+	var inside := x in range(1,8) and y in range(4,8)
+	var edge := inside and (x in [1,7] or y in [4,7])
+	var p := iso(x,y) + Vector2(0,23)
+	if patio:
+		terrain(x,y,PATIO[kind] if inside else "lawn")
+		if edge and kind in ["patio_edge","patio_type1","patio_rolled","slabs","patio_done"]:
+			var along := Vector2(38,21) if y in [4,7] else Vector2(-38,21)
+			line(p-along*0.5,p+along*0.5,INK,10)
+			line(p-along*0.5,p+along*0.5,Color("#d8c5a9"),6)
+		if inside and kind == "patio_done":
+			line(p-Vector2(21,11),p+Vector2(21,11),Color("#faf1ca"),2)
+			if x in [2,6] and y == 6:
+				oval(p,15,6,Color("#a05038"))
+				oval(p-Vector2(0,9),14,8,GRASS)
+				for offset in [-8,0,8]:
+					oval(p+Vector2(offset,-15),5,5,Color("#f9a06d"))
+		return
+	terrain(x,y,EXTENSION[kind] if inside else "lawn")
+	if kind == "set_out" and edge:
+		var along := Vector2(42,23) if y in [4,7] else Vector2(-42,23)
+		line(p-along*0.5,p+along*0.5,Color("#fff2b0"),3)
+		line(p,p-Vector2(0,17),Color("#df9655"),4)
+	elif edge and kind in ["footings","concrete_footings","blocks","extension_pipe"]:
+		terrain(x,y,"pit")
+		if kind == "concrete_footings":
+			diamond(p,36,18,Color("#a8aaa3"))
+		elif kind in ["blocks","extension_pipe"]:
+			var along := Vector2(42,23) if y in [4,7] else Vector2(-42,23)
+			line(p-along*0.48,p+along*0.48,INK,17)
+			line(p-along*0.48-Vector2(0,5),p+along*0.48-Vector2(0,5),Color("#b4b1a7"),10)
+			line(p-Vector2(0,8),p+Vector2(0,2),Color("#666d70"),2)
+	if kind == "extension_pipe" and y == 6 and inside:
+		line(p-Vector2(22,12),p+Vector2(22,12),Color("#713426"),16)
+		line(p-Vector2(22,14),p+Vector2(22,10),Color("#ff8736"),10)
+	if inside and kind in ["floor_slab","extension_done"]:
+		diamond(p,42,23,Color("#c9c6b5") if (x+y)%2==0 else Color("#bfbdad"))
+
+func diamond(p: Vector2, w: float, h: float, colour: Color) -> void:
+	poly([[p.x-w,p.y],[p.x,p.y-h],[p.x+w,p.y],[p.x,p.y+h]],colour)

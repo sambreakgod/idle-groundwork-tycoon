@@ -35,7 +35,7 @@ func tick(delta: float, game) -> void:
 		return
 	var available: Array[Dictionary] = []
 	for item: Dictionary in game.catalog.events:
-		if game.state.site >= item.site and (item.id != "digger" or game.level("mini") + game.level("excavator") > 0):
+		if game.state.site >= item.site and (item.id != "digger" or game.has_excavator()):
 			available.append(item)
 	start(available.pick_random())
 

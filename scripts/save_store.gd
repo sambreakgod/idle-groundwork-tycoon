@@ -7,7 +7,7 @@ const FILE := "user://groundworks.json"
 
 static func fresh() -> Dictionary:
 	return {
-		"earned": 0.0, "bonus": 0.0, "employed": 0, "hires": 0, "purchases": 0, "partial": false,
+		"revenue": 0.0, "earned": 0.0, "bonus": 0.0, "employed": 0, "hires": 0, "purchases": 0, "partial": false,
 		"version": VERSION, "ad_available": 0, "stage_workload": 0.0, "balance": 0.0, "site": 0, "stage": 0, "work": 0.0,
 		"done": false, "levels": {}, "hq": 0, "auto": false, "spend": 25,
 		"allowance": 0.0, "tutorial": 0, "sfx": 0.65, "music": 0.25,
@@ -37,15 +37,17 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 	var required := float(stages[data.stage][3])
 	var legacy: bool = raw.version == 1
 	var prior := number(raw.get("stage_workload"), 0.00001, 1e18, required)
-	if legacy:
+	if legacy and data.site < LEGACY_WORK.size():
 		prior = LEGACY_WORK[data.site][data.stage]
-	elif raw.version == 2:
+	elif raw.version == 2 and data.site < VERSION_TWO_WORK.size():
 		prior = VERSION_TWO_WORK[data.site][data.stage]
 	data.ad_available = int(number(raw.get("ad_available"), 0, 4102444800))
 	data.work = required if data.done else number(raw.get("work"),0,prior) / prior * required
 	data.partial = legacy or raw.get("partial")==true
 	for key in ["earned","bonus"]:
 		data[key] = number(raw.get(key),0,1e18)
+	# Earlier saves only tracked gross revenue for the current contract.
+	data.revenue = number(raw.get("revenue"), 0, 1e18, data.earned)
 	for key in ["hires","purchases","employed"]:
 		data[key] = int(number(raw.get(key),0,100000))
 	data.balance = number(raw.get("balance"), 0.0, 1e18)
