@@ -31,12 +31,23 @@ jobs:
           test -s build/web/index.pck
           test -s build/web/index.wasm
           touch build/web/.nojekyll
+      - name: Install browser test runner
+        run: npm install --prefix build/browser-test --no-package-lock --no-audit --no-fund playwright@1.58.2
+      - name: Install Chromium and WebKit
+        shell: bash
+        run: |
+          install_log="$RUNNER_TEMP/groundworks-browsers.log"
+          if ! build/browser-test/node_modules/.bin/playwright install --with-deps chromium webkit 2>&1 | tee "$install_log"; then
+            tail -12 "$install_log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
       - name: Test mobile browser export
         env:
           GROUNDWORKS_WEB_URL: http://127.0.0.1:4173/idle-groundwork-tycoon/
+        shell: bash
         run: |
-          npm install --prefix build/browser-test --no-package-lock --no-audit --no-fund playwright@1.58.2
-          build/browser-test/node_modules/.bin/playwright install --with-deps chromium webkit
           mkdir -p build/pages-test
           ln -s ../web build/pages-test/idle-groundwork-tycoon
           python3 -m http.server 4173 --bind 127.0.0.1 --directory build/pages-test &
@@ -44,8 +55,15 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --retry 10 --retry-connrefused --fail --silent "$GROUNDWORKS_WEB_URL" > /dev/null
           export NODE_PATH="$PWD/build/browser-test/node_modules"
-          node tests/mobile_web.cjs
-          node tests/mobile_web.cjs --webkit
+          for browser in chromium webkit; do
+            test_log="$RUNNER_TEMP/groundworks-$browser.log"
+            if ! node tests/mobile_web.cjs "--$browser" 2>&1 | tee "$test_log"; then
+              tail -12 "$test_log" | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            fi
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
