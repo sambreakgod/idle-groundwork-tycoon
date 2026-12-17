@@ -202,7 +202,7 @@ func draw_scene() -> void:
 	var cycle := fposmod(motion,7.0)
 	if stage[2] == "extension_done":
 		for bay in range(floori(fraction*7)):
-			objects.append([iso(bay+1, 4.3),"extension",bay])
+			objects.append([iso(bay+1, 5.8),"extension",bay])
 	for role: String in game.production.CREW_POWER:
 		if game.level(role)>0 and roles.size()<8:
 			roles.append(role)
@@ -231,11 +231,14 @@ func draw_scene() -> void:
 		objects.append([bar,"crew",{"i":1,"role":"barrow","walk":true}])
 	if game.has_excavator():
 		var excavator := "heavy_digger" if game.level("excavator_3t") > 0 else ("excavator" if game.level("excavator") > 0 else "micro")
-		objects.append([iso(6.7,4.4),"vehicle",[excavator, loading and game.event_state.id != "digger"]])
+		var digging: bool = loading or game.event_state.id == "digger"
+		var position := iso(6.7,4.4) if digging else Vector2(826,384)
+		objects.append([position,"vehicle",[excavator, loading and game.event_state.id != "digger"]])
 	if game.level("dumper")+game.level("dumper_3t")>0:
 		var travel := smoothstep(2.4,4.3,cycle)-smoothstep(5.4,7.0,cycle) if loading else 0.0
 		var dumper_type := "heavy_dumper" if game.level("dumper_3t") > 0 else "dumper"
-		objects.append([(iso(6.7,4.4)+Vector2(98,11)).lerp(iso(2,6),travel),"vehicle",[dumper_type,loading]])
+		var position := (iso(6.7,4.4)+Vector2(98,11)).lerp(iso(2,6),travel) if loading else Vector2(855,457)
+		objects.append([position,"vehicle",[dumper_type,loading]])
 	if game.level("compactor")>0:
 		var compact_pos := Vector2(750,312)
 		var compacting: bool = stage[2] in ["gravel","compacted","graded"] or activity in ["aggregate","compact"]
@@ -648,18 +651,29 @@ func work_tool(activity: String, phase: float, skin: Color, bob: float) -> void:
 			line(Vector2(36,3),Vector2(70,7),STEEL,5)
 
 func extension_bay(bay: int) -> void:
-	# Each bay shares the same wall and roof depths so that the structure joins as it grows.
-	poly([[0,0],[42,23],[19,34],[-23,11]],Color("#59635455"))
+	# Isometric front elevation and tiled lean-to roof along the existing wall.
+	poly([[0,0],[42,23],[117,-18],[75,-41]],Color("#5e7b5570"))
+	poly([[42,23],[117,-18],[117,-130],[42,-63]],Color("#8c493d"),INK,2)
+	for course in range(5):
+		var y := 15-course*15
+		line(Vector2(44,y),Vector2(115,y-39),Color("#b67457"),2)
 	poly([[0,0],[42,23],[42,-63],[0,-86]],Color("#bc694b"),INK,2)
-	poly([[0,-86],[42,-63],[13,-89],[-29,-111]],Color("#566c76"),INK,3)
-	line(Vector2(-15,-99),Vector2(26,-76),Color("#7f9397"),3)
+	poly([[0,-86],[42,-63],[117,-130],[75,-153]],Color("#536772"),INK,2)
+	for row in range(1,5):
+		var left := Vector2(0,-86).lerp(Vector2(75,-153),row/5.0)
+		line(left,left+Vector2(42,23),Color("#8296a0"),2)
+		line(left+Vector2(2,3),left+Vector2(40,23),Color("#354b5a"),2)
+	line(Vector2(0,-86),Vector2(42,-63),Color("#fcdebc"),4)
 	for course in range(6):
 		var y := -6-course*13
 		line(Vector2(2,y),Vector2(40,y+21),Color("#df9b72"),2)
 		line(Vector2(13+course%2*13,y+6+course%2*7),Vector2(13+course%2*13,y+14+course%2*7),Color("#df9b72"),2)
-	if bay%2==1:
+	if bay == 3:
+		poly([[6,2],[34,17],[34,-46],[6,-61]],Color("#eed8b7"),INK,2)
+		poly([[10,3],[30,14],[30,-42],[10,-53]],Color("#34687a"),INK,2)
+		line(Vector2(13,-38),Vector2(26,-30),CYAN,4)
+		draw_circle(Vector2(24,-10),2,GOLD)
+	elif bay%2==1:
 		poly([[10,-32],[32,-20],[32,-52],[10,-64]],CYAN,INK,3)
 		line(Vector2(13,-48),Vector2(29,-39),Color("#ffebc4"),3)
 		line(Vector2(21,-57),Vector2(21,-26),Color("#ffebc4"),3)
-	if bay==0:
-		poly([[0,0],[-29,-16],[-29,-111],[0,-86]],Color("#8c493d"),INK,2)
