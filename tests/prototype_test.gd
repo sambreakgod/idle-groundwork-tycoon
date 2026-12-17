@@ -29,7 +29,7 @@ func run() -> void:
 	test_events()
 	await test_scene_input()
 	print("Prototype checks: %d passed, %d failed" % [passed,failures.size()])
-	quit(0 if failures.is_empty() else 1)
+	quit(0 if passed > 0 and failures.is_empty() else 1)
 
 func test_campaign() -> void:
 	var game := Game.new()

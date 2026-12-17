@@ -34,7 +34,7 @@ func credit(amount: float) -> void:
 func manual(held: bool = false) -> void:
 	if state.done:
 		return
-	var tutorial_step := state.tutorial == 0 or (state.tutorial == 1 and held)
+	var tutorial_step: bool = state.tutorial == 0 or (state.tutorial == 1 and held)
 	if tutorial_step:
 		state.tutorial += 1
 	advance(production.manual(self), true)
