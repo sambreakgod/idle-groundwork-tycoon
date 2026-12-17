@@ -115,6 +115,8 @@ async function checkMobile(engine, device) {
       image.src = `data:image/png;base64,${encoded}`;
       await image.decode();
       const copy = document.createElement('canvas');
+      copy.width = image.naturalWidth;
+      copy.height = image.naturalHeight;
       const context = copy.getContext('2d');
       context.drawImage(image, 0, 0);
       const [r, g, b] = context.getImageData(20, 170, 1, 1).data;
