@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict');
 const { chromium, devices, webkit } = require('playwright');
 
+// Godot's Compatibility renderer can emit this redundant blit diagnostic
+// in Linux WebKit. Assert the actual rendered canvas separately.
+// https://github.com/godotengine/godot/issues/122816
+const webkitSelfBlit = /^WebGL: INVALID_OPERATION: glBlitFramebuffer: Read and write color attachments cannot be the same image\.( \(No more validation messages will be reported\))?$/;
+
 const baseURL = process.env.GROUNDWORKS_WEB_URL ?? 'http://127.0.0.1:4173/idle-groundwork-tycoon/';
 
 async function savedGame(page) {
@@ -91,9 +96,12 @@ async function checkMobile(engine, device) {
     });
     const page = await context.newPage();
     const errors = [];
+    let sawWebkitSelfBlit = false;
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
-      if (message.type() === 'error' || /SCRIPT ERROR:/.test(message.text())) {
+      if (engine === webkit && webkitSelfBlit.test(message.text())) {
+        sawWebkitSelfBlit = true;
+      } else if (message.type() === 'error' || /SCRIPT ERROR:/.test(message.text())) {
         const source = message.location().url;
         errors.push(source ? `${message.text()} (${source})` : message.text());
       }
@@ -101,6 +109,18 @@ async function checkMobile(engine, device) {
     await loadGame(page);
     await waitForSave(page, save => save.tutorial === 0);
     assert.equal(await page.evaluate(() => crossOriginIsolated), false);
+    const image = (await page.screenshot()).toString('base64');
+    const siteIsVisible = await page.evaluate(async encoded => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${encoded}`;
+      await image.decode();
+      const copy = document.createElement('canvas');
+      const context = copy.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const [r, g, b] = context.getImageData(20, 170, 1, 1).data;
+      return r > 180 && g > 200 && b > 170;
+    }, image);
+    assert.ok(siteIsVisible, 'The canvas should show the light site background');
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && save.work === 1);
     await holdSite(page, context, engine);
@@ -119,7 +139,10 @@ async function checkMobile(engine, device) {
         return Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
       }, { width, height });
     }
-    assert.ok(errors.length === 0, `${engine.name()} reported: ${errors.join(" | ")}`);
+    assert.ok(errors.length === 0, `${engine.name()} reported: ${[...new Set(errors)].join(" | ")}`);
+    if (sawWebkitSelfBlit) {
+      console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
+    }
     console.log(`${engine.name()}: touch, sustained work, purchase, reload and portrait resize passed`);
   } finally {
     await browser.close();
