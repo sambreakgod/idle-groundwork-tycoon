@@ -3,7 +3,7 @@ extends "res://scripts/site_art.gd"
 # Keep the scenery draw list until work changes a section of the plot.
 const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png"), preload("res://assets/lane3.png"), preload("res://assets/lane4.png")]
 const SURFACE = preload("res://assets/ground.png")
-const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb"]
+const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb","flagstones"]
 
 var target := Vector2.ZERO
 var site := -1
@@ -126,7 +126,7 @@ func terrain(x: int, y: int, kind: String) -> void:
 
 const PATIO := {
 	"turf_cut":"earth", "formation":"pit", "patio_edge":"pit",
-	"patio_type1":"gravel", "patio_rolled":"compacted", "slabs":"kerb", "patio_done":"kerb",
+	"patio_type1":"gravel", "patio_rolled":"compacted", "slabs":"flagstones", "patio_done":"flagstones",
 }
 const EXTENSION := {
 	"set_out":"earth", "footings":"earth", "concrete_footings":"earth", "blocks":"earth",
