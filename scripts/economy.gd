@@ -1,7 +1,12 @@
 extends RefCounted
 
+const Catalog = preload("res://scripts/catalog.gd")
+
 static func price(item: Dictionary, level: int, discount: int) -> int:
-	return int(ceil(item.cost * pow(item.growth, level) * (1.0 - discount * 0.03)))
+	var balance := Catalog.balance
+	var starting_cost: float = balance.initial_prices.get(item.id, item.cost * balance.initial_price_multiplier[item.scope])
+	var growth: float = item.growth * balance.price_growth_multiplier
+	return int(ceil(starting_cost * pow(growth, level) * (1.0 - discount * 0.03)))
 
 static func quote(item: Dictionary, level: int, amount: int, allowance: float, discount: int) -> Dictionary:
 	var limit := mini(int(item.max) - level, amount if amount > 0 else int(item.max))
@@ -17,7 +22,7 @@ static func quote(item: Dictionary, level: int, amount: int, allowance: float, d
 
 static func pounds(value: float, decimals: int = 0) -> String:
 	if decimals > 0 and value < 1000.0:
-		return "£%.1f" % value
+		return "£%.*f" % [decimals, value]
 	var digits := str(int(value))
 	var formatted := ""
 	for i in range(digits.length()):

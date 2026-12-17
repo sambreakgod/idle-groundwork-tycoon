@@ -1,9 +1,11 @@
 extends RefCounted
 
+const Catalog = preload("res://scripts/catalog.gd")
+
 var id := ""
 var timer := 0.0
 var boost := 0.0
-var cooldown := 24.0
+var cooldown: float = Catalog.balance.events.interval_min
 var hits := 0
 var target := 0
 var definition: Dictionary
@@ -17,7 +19,7 @@ func start(item: Dictionary) -> void:
 
 func clear() -> void:
 	id = ""
-	cooldown = randf_range(32.0, 53.0)
+	cooldown = randf_range(Catalog.balance.events.interval_min, Catalog.balance.events.interval_max)
 
 func tick(delta: float, game) -> void:
 	boost = maxf(0.0, boost - delta)
@@ -46,9 +48,9 @@ func tap(game) -> bool:
 	var reward := 0.0
 	match id:
 		"apprentice":
-			reward = float(game.site_data().pay) * 16.0
+			reward = float(game.site_data().pay) * Catalog.balance.events.cash_work_units
 		"digger", "tea":
-			boost = 20.0
+			boost = Catalog.balance.events.boost_seconds
 	clear()
 	game.credit(reward)
 	game.feedback.emit("event", reward)

@@ -542,7 +542,7 @@ func update_display() -> void:
 	if not is_instance_valid(balance):
 		return
 	balance.text = game.economy.pounds(game.state.balance,1)
-	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic(game) * game.site_data().pay * (1 + game.level("pay") * 0.12),1)
+	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(stage):
 		title.text = game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
@@ -563,7 +563,7 @@ func update_display() -> void:
 		elif event.boost > 0.0:
 			hint.text = "Crew boost  •  +50%% automatic work for %ds" % ceili(event.boost)
 		else:
-			hint.text = "Job signed off" if game.state.done else "PAY PER WORK UNIT   %s" % game.economy.pounds(game.site_data().pay*(1.0+game.level("pay")*0.12),1)
+			hint.text = "Job signed off" if game.state.done else "MANUAL PAY PER WORK UNIT   %s" % game.economy.pounds(game.contract.base_pay(game) * game.catalog.balance.manual_pay,2)
 	for p: Dictionary in prices:
 		var item: Dictionary = p.item
 		var level := game.level(item.id)
@@ -657,10 +657,11 @@ func welcome_back() -> void:
 	sheet.add_child(action("Back to work",func() -> void:
 		pending_offline.clear()
 		dismiss(),true))
-	sheet.add_child(action("Simulated ad  •  Double offline cash",func() -> void:
+	sheet.add_child(action("Simulated ad  •  Offline cash bonus",func() -> void:
 		if pending_offline.is_empty():
 			return
-		var reward: float = pending_offline.cash
+		var tuning: Dictionary = game.catalog.balance.ads
+		var reward := minf(pending_offline.cash * tuning.offline_cash_fraction, game.site_data().pay * tuning.offline_cap_work_units)
 		pending_offline.clear()
 		game.credit(reward)
 		save()
@@ -720,20 +721,18 @@ func open_settings() -> void:
 		rebuild()))
 	sheet.add_child(action("Simulated ad  •  Test cash reward",func() -> void:
 		var now := int(Time.get_unix_time_from_system())
-		if now < ad_available:
+		if now < game.state.ad_available:
 			notify("Test reward is available again shortly",3.0)
 			dismiss()
 			return
-		ad_available = now + 60
-		var reward := float(game.site_data().pay) * 12
+		game.state.ad_available = now + int(game.catalog.balance.ads.cooldown_seconds)
+		var reward: float = float(game.site_data().pay) * game.catalog.balance.ads.cash_work_units
 		game.credit(reward)
 		save()
 		dismiss()
 		notify("Test reward  +" + game.economy.pounds(reward),3.0)))
 	sheet.add_child(action("Reset local save",confirm_reset))
 	sheet.add_child(action("Close",dismiss,true))
-
-var ad_available := 0
 
 func confirm_reset() -> void:
 	var sheet := modal("Reset local save?","Your contracts, upgrades and settings on this device will be erased.")

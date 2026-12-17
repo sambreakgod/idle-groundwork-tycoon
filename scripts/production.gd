@@ -3,10 +3,19 @@ extends RefCounted
 const CREW_POWER := {"crew": 1.4, "grounder": 5.0, "driver": 8.0, "ganger": 13.0, "manager": 20.0}
 
 static func manual(game) -> float:
-	var contribution: float = automatic(game) * game.catalog.contracts.manual_crew_share
-	return contribution + float(game.catalog.contracts.work_scale) * (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game)
+	var contribution: float = automatic(game) * game.catalog.balance.manual_crew_share
+	return contribution + float(game.catalog.balance.manual_work) * (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game)
 
 static func automatic(game, offline: bool = false) -> float:
+	return sources(game, offline).dot(Vector2.ONE)
+
+static func automatic_income(game, offline: bool = false) -> float:
+	return income_for_sources(game, sources(game, offline))
+
+static func income_for_sources(game, output: Vector2) -> float:
+	return output.dot(Vector2(game.catalog.balance.worker_pay, game.catalog.balance.machine_pay)) * game.contract.base_pay(game)
+
+static func sources(game, offline: bool) -> Vector2:
 	var crew := 0.0
 	var plant := 0.0
 	for id: String in CREW_POWER:
@@ -25,10 +34,12 @@ static func automatic(game, offline: bool = false) -> float:
 			boost *= 0.75
 		if game.event_state.boost > 0:
 			boost *= 1.5
-	return float(game.catalog.contracts.work_scale) * (crew + plant) * workflow(game) * (1.0 + game.level("capacity") * 0.10) * boost
+	var output: float = workflow(game) * (1.0 + game.level("capacity") * 0.10) * boost
+	return Vector2(crew * game.catalog.balance.worker_work, plant * game.catalog.balance.machine_work) * output
 
 static func workflow(game) -> float:
 	var delivery := 1.0
 	if game.stage_data()[2] in ["gravel", "pipe", "chambers"]:
 		delivery += game.level("supply") * 0.08
-	return (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10) * delivery
+	var speeds: Array = game.catalog.balance.site_speed
+	return float(speeds[mini(game.state.site, speeds.size() - 1)]) * (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10) * delivery

@@ -1,7 +1,4 @@
 {
-  "work_scale": 0.15,
-  "hold_interval": 0.5,
-  "manual_crew_share": 0.12,
   "chapters": [
     ["The Odd Job Man", ["Garden Clearance", "Driveway", "Garden Drainage", "Patio", "House Extension"]],
     ["The Small Contractor", ["Car Park", "Bungalow", "Detached House", "Small Housing Development", "Industrial Yard"]],

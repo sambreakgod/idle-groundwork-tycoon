@@ -1,6 +1,17 @@
 extends RefCounted
 
-static var contracts: Dictionary = read_json("contracts")
+static var balance: Dictionary = read_json("balance")
+static var contracts: Dictionary = load_contracts()
+
+static func load_contracts() -> Dictionary:
+	var data: Dictionary = read_json("contracts")
+	for index in range(data.playable.size()):
+		var scales: Array = balance.workload_multipliers[index] if index < balance.workload_multipliers.size() else [balance.future_workload_multiplier]
+		var stages: Array = data.playable[index].stages
+		for stage_index in range(stages.size()):
+			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
+	return data
+
 static var upgrades: Array = read_json("upgrades")
 static var events: Array = read_json("events")
 

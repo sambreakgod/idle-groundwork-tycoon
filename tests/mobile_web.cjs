@@ -39,8 +39,8 @@ async function savedGame(page) {
   });
 }
 
-async function waitForSave(page, predicate) {
-  for (let attempt = 0; attempt < 220; attempt++) {
+async function waitForSave(page, predicate, attempts = 220) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     const save = await savedGame(page);
     if (save && predicate(save)) return save;
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -64,7 +64,7 @@ async function holdSite(page, context, engine) {
       type: 'touchStart', touchPoints: [{ x: 180, y: 305 }],
     });
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 15);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
 
     } finally {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -76,7 +76,7 @@ async function holdSite(page, context, engine) {
     await page.mouse.move(180, 305);
     await page.mouse.down();
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 15);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
 
     } finally {
       await page.mouse.up();
@@ -132,7 +132,7 @@ async function checkMobile(engine, device) {
     }, image);
     assert.ok(siteIsVisible, 'Garden and brick house should both render');
     await page.touchscreen.tap(180, 305);
-    await waitForSave(page, save => save.tutorial === 1 && save.work === 0.15);
+    await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
     await holdSite(page, context, engine);
     await page.touchscreen.tap(331, 526);
     const purchased = await waitForSave(page, save => save.levels.dig === 1);

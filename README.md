@@ -25,9 +25,11 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 
 ## Progress and sign-off
 
-The plot changes in sections as the crew works. Tapping adds a share of crew productivity to each manual action. Sign-off records gross construction pay including bonuses, workers present and machinery bought during the job. Version 1 saves retain their fraction of the current stage. Reports for migrated jobs only cover work recorded since the update.
+The plot changes in sections as the crew works. Taps and holds share a work interval, and each manual action adds a share of crew productivity. Sign-off records construction pay including bonuses, workers present and machinery bought during the job. Version 1 and 2 saves keep their balances, purchases, and percentage through the current stage. Version 3 saves record the stage workload so later tuning can preserve that percentage too.
 
-For a repeatable pacing check, the headless test holds continuously and buys a fixed sequence of upgrades as funds allow, without events or ad rewards. It reaches the shovel at 20 seconds, the apprentice at 70 seconds, the first stage at 142 seconds and sign-off at about 11 minutes 16 seconds. Tune work scale, hold interval, crew contribution and stage sizes in `data/contracts.json` and prices in `data/upgrades.json`.
+Tune production, cash rates, prices, workload, bonuses, offline efficiency and optional rewards in `data/balance.json`. The contract and upgrade catalogues supply base workloads and prices. The optional simulated offline ad adds 25% cash up to a site-specific cap. The simulated cash ad has a ten-minute cooldown that persists across reloads.
+
+The repeatable headless run holds through the first stage, then alternates between manual work and automation. It buys a fixed sequence of upgrades as funds allow, with no events or ad rewards. In that run the first shovel upgrade arrives at 1:55, the apprentice at 7:31, the first stage at 15:15 and the first equipment purchase (wheelbarrow) at 50:14. Garden Clearance takes about 1h 52m, Driveway 3h 51m and Garden Drainage 7h 49m, measured from each job's start. Actual times vary with purchase order and time spent actively working.
 
 ## Test and export
 

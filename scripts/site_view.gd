@@ -16,6 +16,7 @@ var redraw := 0.0
 var repeat := 0.0
 var pointer := -2
 var effects: Array[Dictionary] = []
+var next_tap := 0.0
 var last_point := Vector2(514, 560)
 
 func _ready() -> void:
@@ -53,8 +54,12 @@ func _gui_input(event: InputEvent) -> void:
 			game.event_state.tap(game)
 		else:
 			pointer = id
-			repeat = 0.36
-			worked.emit(false)
+			if time >= next_tap:
+				repeat = game.catalog.balance.hold_interval
+				next_tap = time + repeat
+				worked.emit(false)
+			else:
+				repeat = next_tap - time
 	elif not down and id == pointer:
 		cancel_hold()
 	accept_event()
@@ -78,7 +83,9 @@ func _process(delta: float) -> void:
 		else:
 			repeat -= delta
 			if repeat <= 0:
-				repeat += game.catalog.contracts.hold_interval
+				var interval: float = game.catalog.balance.hold_interval
+				repeat = maxf(0.0, repeat + interval)
+				next_tap = time + repeat
 				worked.emit(true)
 	for i in range(effects.size() - 1, -1, -1):
 		effects[i].age += delta
@@ -517,7 +524,7 @@ func draw_effects() -> void:
 				colour.a = alpha
 				oval(p + drift, 4 + (i % 3), 2.5, colour)
 		if fx.amount > 0 or fx.kind != "work":
-			var msg: String = "+" + game.economy.pounds(fx.amount,1) if fx.amount > 0 else ("CREW BOOST" if fx.kind == "event" else "UPGRADED")
+			var msg: String = "+" + game.economy.pounds(fx.amount,2 if fx.amount < 1 else 1) if fx.amount > 0 else ("CREW BOOST" if fx.kind == "event" else "UPGRADED")
 			var q := p + Vector2(-35,-30-age*70)
 			caption(q + Vector2(2,2),msg,26,Color(0.09,0.17,0.16,alpha))
 			caption(q,msg,26,Color(1.0,0.92,0.63,alpha))
