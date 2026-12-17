@@ -118,7 +118,7 @@ async function checkMobile(engine, device) {
         return Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
       }, { width, height });
     }
-    assert.deepEqual(errors, []);
+    assert.ok(errors.length === 0, `${engine.name()} reported: ${errors.join(" | ")}`);
     console.log(`${engine.name()}: touch, sustained work, purchase, reload and portrait resize passed`);
   } finally {
     await browser.close();
