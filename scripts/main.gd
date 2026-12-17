@@ -38,6 +38,7 @@ var target_progress := 0.0
 var report_pending := false
 var nav: Array[Button] = []
 var prices: Array[Dictionary] = []
+var milestone_labels: Array[Label] = []
 var bulk_buttons: Array[Button] = []
 var hq_buy: Button
 var hq_cost: Label
@@ -285,6 +286,7 @@ func rebuild() -> void:
 		content.remove_child(child)
 		child.queue_free()
 	prices.clear()
+	milestone_labels.clear()
 	bulk_buttons.clear()
 	view = null
 	title = null
@@ -446,12 +448,18 @@ func build_company() -> void:
 		account.add_child(label("Accountant",33,INK,true))
 		account.add_child(label("Reinvest in permanent upgrades",25,MUTE))
 		row.add_child(action("Configure",accountant,true))
+	section(list,"Company milestones","Each completed milestone adds 1% work output from Patio onward")
+	for goal: Array in game.milestones.GOALS:
+		var entry := label("",28,INK,true)
+		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		panel(list,CARD,15).add_child(entry)
+		milestone_labels.append(entry)
 	for item: Dictionary in game.catalog.upgrades:
 		if item.scope in ["company","crew"]:
 			add_upgrade(list,item,true)
 
 func build_machinery() -> void:
-	section(content,"Machinery","Owned machinery travels to every job")
+	section(content,"Company fleet","Owned machinery and upgrades travel to every job")
 	var switches := box(false,9)
 	content.add_child(switches)
 	var title_label := label("FLEET SHOP",27,GOLD,true)
@@ -460,10 +468,41 @@ func build_machinery() -> void:
 	add_bulk(switches)
 	var list := scroll_list(content)
 	section(list,"Shovel","Included • Work by hand on every contract")
-	for item: Dictionary in game.catalog.upgrades:
-		if item.scope == "machine":
-			add_upgrade(list,item,true)
-	section(list,"Future machinery","Road roller • Bulldozer • Crane")
+	for item: Dictionary in game.catalog.fleet:
+		add_fleet_card(list,item)
+
+func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
+	var body := box(true,8)
+	panel(list,CARD,18).add_child(body)
+	var header := box(false,10)
+	body.add_child(header)
+	var art := View.new()
+	art.fleet_preview = item.art
+	art.custom_minimum_size = Vector2(236,148)
+	header.add_child(art)
+	var description := box(true,4)
+	expand(description)
+	header.add_child(description)
+	var machine_name := label(item.name,35,INK,true)
+	machine_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_child(machine_name)
+	var status := label("",27,GOLD,true)
+	description.add_child(status)
+	var operator := label("",27,MUTE)
+	operator.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_child(operator)
+	var activity_names := {"clear":"Clearance","aggregate":"Aggregate","brick":"Blockwork","excavate":"Excavation",
+		"drain":"Drainage","compact":"Compaction","finish":"Finishing","pave":"Paving","concrete":"Concrete"}
+	var activities := PackedStringArray()
+	for activity: String in item.activities:
+		activities.append(activity_names[activity])
+	var uses := label("Best for   " + " · ".join(activities),26,MUTE)
+	uses.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(uses)
+	var buy := action("",buy_item.bind(item),true)
+	buy.custom_minimum_size.y = 90
+	body.add_child(buy)
+	prices.append({"item":item,"name":machine_name,"button":buy,"fleet_status":status,"operator":operator})
 
 func build_contracts() -> void:
 	section(content,"Contracts","Finish each job to unlock the next")
@@ -525,7 +564,7 @@ func show_report() -> void:
 		sheet.add_child(label("Up next   •   "+game.catalog.title(stats.site+1),35,GOLD,true))
 		sheet.add_child(action("Review next contract",confirm_next,true))
 	else:
-		sheet.add_child(label("All three contracts complete",34,GOLD,true))
+		sheet.add_child(label("All five contracts complete",34,GOLD,true))
 	sheet.add_child(action("Back to site",dismiss))
 
 func confirm_next() -> void:
@@ -562,23 +601,40 @@ func update_display() -> void:
 			hint.text = instruction
 		elif event.boost > 0.0:
 			hint.text = "Crew boost  •  +50%% automatic work for %ds" % ceili(event.boost)
+		elif game.stage_data().size() > 7 and not game.state.done:
+			var current := game.stage_data()
+			hint.text = "%.1f / %.0f %s" % [float(current[6])*fraction,float(current[6]),current[7]]
 		else:
 			hint.text = "Job signed off" if game.state.done else "MANUAL PAY PER WORK UNIT   %s" % game.economy.pounds(game.contract.base_pay(game) * game.catalog.balance.manual_pay,2)
 	for p: Dictionary in prices:
 		var item: Dictionary = p.item
 		var level := game.level(item.id)
-		p.name.text = "%s  ·  Lv %d" % [item.name,level]
+		if p.has("fleet_status"):
+			var effective := game.production.machine_power(game,item,game.activity())
+			p.fleet_status.text = "%s  ·  %.1f power / level" % ["Owned · Lv %d" % level if level > 0 else "Unowned",effective]
+			p.operator.text = "Operator   " + game.operator_for(item)
+		else:
+			p.name.text = "%s  ·  Lv %d" % [item.name,level]
 		var order := game.quote(item,bulk)
 		var locked: bool = game.state.site < item.get("site",0)
 		p.button.disabled = locked or order.count == 0 or order.cost > game.state.balance or (item.scope == "site" and game.state.done)
 		if locked:
-			p.button.text = "Contract %d" % (int(item.site)+1)
+			p.button.text = "Contract %d  ·  %s" % [int(item.site)+1,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else "Contract %d" % (int(item.site)+1)
 		elif level >= int(item.max):
 			p.button.text = "Max level"
 		elif order.count == 0:
 			p.button.text = "%s" % game.economy.pounds(game.quote(item,1).cost)
 		else:
 			p.button.text = "%s%s" % ["×%d  " % order.count if bulk != 1 else "",game.economy.pounds(order.cost)]
+		if p.has("fleet_status") and not locked and level < int(item.max):
+			p.button.text = ("Upgrade   " if level > 0 else "Purchase   ") + p.button.text
+	if not milestone_labels.is_empty():
+		var progress := game.milestones.progress(game)
+		for index in range(milestone_labels.size()):
+			var goal: Array = game.milestones.GOALS[index]
+			var complete: bool = progress[index] >= goal[1]
+			milestone_labels[index].text = "%s   ·   %s" % [goal[0],"Complete" if complete else "%d / %d" % [progress[index],goal[1]]]
+			milestone_labels[index].add_theme_color_override("font_color",GREEN if complete else MUTE)
 	if is_instance_valid(hq_buy):
 		var can_upgrade: bool = game.state.hq < Game.HQ_COSTS.size()
 		hq_buy.text = game.economy.pounds(Game.HQ_COSTS[game.state.hq]) if can_upgrade else "Max level"

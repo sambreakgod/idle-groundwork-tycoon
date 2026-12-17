@@ -14,8 +14,11 @@
   "initial_prices": {"barrow": 920, "temp": 165},
   "headquarters_prices": [950, 6800],
   "future_workload_multiplier": 8.0,
-  "workload_multipliers": [[6.1, 3.55, 3.55, 3.55], [5.5], [6.5]],
-  "site_speed": [1.0, 0.33, 0.105],
+  "workload_multipliers": [[6.1, 3.55, 3.55, 3.55], [5.5], [6.5], [7.5], [8.5]],
+  "site_speed": [1.0, 0.33, 0.105, 0.065, 0.045],
+  "trade_activity_bonus": 0.25,
+  "machine_activity_bonus": 0.20,
+  "milestone_bonus": 0.01,
   "offline": {"base_hours": 8, "max_hours": 24, "hours_per_level": 2, "efficiency": 0.55, "efficiency_per_level": 0.05},
   "events": {"cash_work_units": 3.2, "interval_min": 180, "interval_max": 300, "boost_seconds": 20},
   "ads": {"cash_work_units": 3, "cooldown_seconds": 600, "offline_cash_fraction": 0.25, "offline_cap_work_units": 100}

@@ -10,6 +10,7 @@ const production = preload("res://scripts/production.gd")
 const contract = preload("res://scripts/contract.gd")
 const save_store = preload("res://scripts/save_store.gd")
 const offline = preload("res://scripts/offline.gd")
+const milestones = preload("res://scripts/milestones.gd")
 const Events = preload("res://scripts/events.gd")
 static var HQ_COSTS: Array = catalog.balance.headquarters_prices
 const HQ_NAMES := ["Garden shed", "Site cabin", "Small office"]
@@ -22,6 +23,27 @@ func site_data() -> Dictionary:
 
 func stage_data() -> Array:
 	return site_data().stages[state.stage]
+
+func activity() -> String:
+	var stage := stage_data()
+	return stage[5] if stage.size() > 5 else ""
+
+func has_excavator() -> bool:
+	return level("mini") + level("excavator") + level("excavator_3t") > 0
+
+func machine_count() -> int:
+	var owned := 0
+	for item: Dictionary in catalog.fleet:
+		owned += int(level(item.id) > 0)
+	return owned
+
+func operator_for(item: Dictionary) -> String:
+	if level(item.id) == 0:
+		return "Unassigned"
+	var role: String = item.operator
+	if level(role) > 0:
+		return {"labourer":"General labourers","driver":"Excavator operators","hauler":"Dumper drivers","grounder":"Groundworkers","bricklayer":"Bricklayers","paver":"Paving specialists"}.get(role, "Site crew")
+	return "Site crew" if milestones.progress(self)[0] > 0 else "Company owner"
 
 func level(id: String) -> int:
 	return int(state.levels.get(id, 0))

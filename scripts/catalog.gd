@@ -13,6 +13,8 @@ static func load_contracts() -> Dictionary:
 	return data
 
 static var upgrades: Array = read_json("upgrades")
+static var trades: Array = upgrades.filter(func(item: Dictionary) -> bool: return item.scope == "crew")
+static var fleet: Array = upgrades.filter(func(item: Dictionary) -> bool: return item.scope == "machine")
 static var events: Array = read_json("events")
 
 static func read_json(key: String) -> Variant:

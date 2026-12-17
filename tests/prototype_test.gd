@@ -28,13 +28,14 @@ func run() -> void:
 	test_offline()
 	test_events()
 	test_pacing()
+	test_expansion()
 	await test_scene_input()
 	print("Prototype checks: %d passed, %d failed" % [passed,failures.size()])
 	quit(0 if passed > 0 and failures.is_empty() else 1)
 
 func test_campaign() -> void:
 	var game := Game.new()
-	check(Game.catalog.contracts.chapters.size() == 6 and Game.catalog.contracts.playable.size() == 3,"Three playable jobs across a six-chapter catalogue")
+	check(Game.catalog.contracts.chapters.size() == 6 and Game.catalog.contracts.playable.size() == 5,"Five playable jobs across a six-chapter catalogue")
 	check(not game.start_next(),"Cannot skip a contract")
 	game.manual()
 	check(is_equal_approx(game.state.work,0.11) and is_equal_approx(game.state.balance,0.07425) and game.state.tutorial == 1,"Tap earns cash, adds work and teaches hold")
@@ -50,7 +51,7 @@ func test_campaign() -> void:
 	check(game.state.work > work and game.state.balance > money,"Hired crew adds work and income")
 	check(game.state.tutorial == 5,"Tutorial acknowledges automation")
 	var jobs_finished := 0
-	for site in range(3):
+	for site in range(5):
 		var stages: Array = game.site_data().stages
 		for segment: int in range(stages.size()):
 			game.advance(float(stages[segment][3]), false, game.contract.base_pay(game) * 0.30)
@@ -63,9 +64,12 @@ func test_campaign() -> void:
 		if site < 2:
 			check(game.buy(item("manual"),1),"Permanent upgrade can be bought from contract earnings")
 			check(game.buy(item("barrow"),1),"Machinery can be bought from contract earnings")
+		if site < 4:
 			check(game.start_next(),"Confirm next contract")
-			check(game.level("crew") == 1 and game.level("manual") == site+1 and game.level("barrow") == site+1 and game.level("dig") == 0,"Carry employees, company upgrades and machinery across sites, reset temporary upgrades")
-	check(jobs_finished == 3 and not game.start_next(),"All three contracts are completable and the fourth stays locked")
+			var carried := mini(site+1,2)
+			check(game.level("crew") == 1 and game.level("manual") == carried and game.level("barrow") == carried and game.level("dig") == 0,"Carry employees, company upgrades and machinery across sites, reset temporary upgrades")
+	check(game.milestones.progress(game)[2] == 5 and game.milestones.multiplier(game) > 1.0, "The fifth sign-off unlocks a milestone bonus")
+	check(jobs_finished == 5 and not game.start_next(),"All five contracts are completable and the sixth stays locked")
 
 func test_shop() -> void:
 	var game := Game.new()
@@ -224,23 +228,29 @@ func test_pacing() -> void:
 	var plans := [
 		["dig","crew","dig","crew","barrow","tempo","dig","crew","barrow","staff","barrow","manual"],
 		["grounder","mini","dig","crew","dumper","staff","tempo","compactor","grounder","mini","barrow","dumper","compactor","staff"],
-		["ganger","excavator","dig","handler","manager","staff","tempo","excavator","handler","manager","compactor","grounder","machine","plant"]
+		["ganger","excavator","dig","handler","manager","staff","tempo","excavator","handler","manager","compactor","grounder","machine","plant"],
+		["excavator_3t","dumper_3t","paver","saw","hauler","labourer","machine","compactor","staff","excavator_3t","tempo","plant"],
+		["mixer","bricklayer","staff","machine","mixer","bricklayer","excavator_3t","dumper_3t","saw","tempo","plant"]
 	]
-	var targets := [[3600,7200],[10800,18000],[21600,36000]]
+	var targets := [[3600,7200],[10800,18000],[21600,36000],[36000,95000],[52000,160000]]
 	var step: float = Game.catalog.balance.hold_interval
 	# Disable optional events for repeatable timings. The first stage is played actively.
 	# Thereafter hold for three minutes per ten in the garden and two per ten on later jobs.
 	for site in range(plans.size()):
 		var plan: Array = plans[site].duplicate()
 		var elapsed := 0.0
+		var tick_size := step if site < 3 else 4.0
 		var first_stage := 0.0
 		var first_purchase := {}
-		while not game.state.done and elapsed < 40000.0:
+		while not game.state.done and elapsed < targets[site][1]:
 			game.event_state.cooldown = INF
-			game.tick(step)
+			game.tick(tick_size)
 			if (site == 0 and game.state.stage == 0) or fposmod(elapsed, 600.0) < (180.0 if site == 0 else 120.0):
-				game.manual(true)
-			elapsed += step
+				if site < 3:
+					game.manual(true)
+				else:
+					game.advance(Game.production.manual(game) * tick_size / step, true, game.contract.base_pay(game) * game.catalog.balance.manual_pay)
+			elapsed += tick_size
 			if not plan.is_empty() and game.buy(item(plan[0]),1):
 				var purchased: String = plan.pop_front()
 				if not first_purchase.has(purchased):
@@ -258,5 +268,41 @@ func test_pacing() -> void:
 			check(machine >= 1800 and machine <= 3600, "First equipment takes 30–60 minutes")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed >= targets[site][0] and elapsed <= targets[site][1], "Contract %d meets pacing target" % (site+1))
-		if site < 2:
+		if site < plans.size()-1:
 			check(game.start_next(), "New contract starts only after confirmation")
+
+
+func test_expansion() -> void:
+	var game := Game.new()
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	game.state.site = 3
+	game.state.balance = 80000
+	check(game.buy(item("excavator_3t"),1) and game.buy(item("excavator_3t"),1), "Buy and upgrade the 3-tonne excavator")
+	check(not game.buy(item("mixer"),1), "Cement mixer unlocks with House Extension")
+	check(game.operator_for(item("excavator_3t")) == "Company owner", "Unstaffed machinery has a fallback operator")
+	check(game.buy(item("driver"),1) and game.operator_for(item("excavator_3t")) == "Excavator operators", "Specialists receive automatic assignments")
+	check(game.production.machine_power(game,item("excavator_3t"),"excavate") > game.production.machine_power(game,item("excavator_3t"),"pave"), "Machine specialty boosts the relevant activity")
+	game.state.site = 4
+	game.state.levels.bricklayer = 1
+	game.state.stage = 4
+	var laying := Game.production.sources(game,true)
+	game.state.stage = 1
+	check(laying.x > Game.production.sources(game,true).x, "Bricklayers gain output on foundation blockwork")
+	for site in [3,4]:
+		game.state.site = site
+		for segment in range(game.site_data().stages.size()):
+			game.state.stage = segment
+			game.state.work = game.stage_data()[3]*0.5
+			plot.update_plot(game)
+			check(plot.completed > 0 and plot.completed < plot.cells.size() and game.stage_data()[6] > 0, "Visual work front and quantity exist for contract %d stage %d" % [site+1,segment+1])
+	plot.free()
+	game.state.site = 4
+	game.state.stage = 7
+	game.state.work = game.stage_data()[3] - 3.0
+	game.state.stamp = 1700000000
+	var overnight := game.offline.settle(game, game.state.stamp+8*3600)
+	check(overnight.stages >= 1 and game.state.site == 4 and game.state.revenue > 0, "Offline work crosses into the final extension stage and earns revenue")
+	check(game.save_store.write(game.state,1700028800,TEST_SAVE) == OK, "Write expansion save")
+	var saved: Dictionary = game.save_store.load_state(game.catalog,TEST_SAVE)
+	check(saved.site == 4 and saved.levels.excavator_3t == 2 and saved.levels.bricklayer == 1 and is_equal_approx(saved.revenue,game.state.revenue), "Expansion purchases, revenue and stage survive loading")
+	DirAccess.remove_absolute(TEST_SAVE)

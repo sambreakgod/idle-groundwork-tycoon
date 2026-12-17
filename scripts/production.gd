@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CREW_POWER := {"crew": 1.4, "grounder": 5.0, "driver": 8.0, "ganger": 13.0, "manager": 20.0}
+const CREW_POWER := {"crew": 1.4, "grounder": 5.0, "driver": 8.0, "ganger": 13.0, "manager": 20.0, "labourer": 25.0, "hauler": 39.0, "paver": 46.0, "bricklayer": 65.0}
 
 static func manual(game) -> float:
 	var contribution: float = automatic(game) * game.catalog.balance.manual_crew_share
@@ -18,13 +18,19 @@ static func income_for_sources(game, output: Vector2) -> float:
 static func sources(game, offline: bool) -> Vector2:
 	var crew := 0.0
 	var plant := 0.0
-	for id: String in CREW_POWER:
-		crew += game.level(id) * float(CREW_POWER[id])
-	for item: Dictionary in game.catalog.upgrades:
-		if item.scope == "machine":
-			if not offline and game.event_state.id == "digger" and item.id in ["mini", "excavator"]:
-				continue
-			plant += game.level(item.id) * float(item.power)
+	var activity: String = game.activity()
+	for item: Dictionary in game.catalog.trades:
+		var count: int = game.level(item.id)
+		if count > 0:
+			var specialty: float = game.catalog.balance.trade_activity_bonus if activity in item.activities else 0.0
+			crew += count * float(CREW_POWER[item.id]) * (1.0 + specialty)
+	for item: Dictionary in game.catalog.fleet:
+		var count: int = game.level(item.id)
+		if count == 0:
+			continue
+		if not offline and game.event_state.id == "digger" and item.art in ["micro", "excavator", "heavy_digger"]:
+			continue
+		plant += count * machine_power(game, item, activity)
 	crew = crew * (1.0 + game.level("staff") * 0.18) + game.level("temp") * 2.0
 	crew *= 1.0 + game.level("tempo") * 0.12
 	plant *= (1.0 + game.level("machine") * 0.15) * (1.0 + game.level("plant") * 0.12)
@@ -37,9 +43,13 @@ static func sources(game, offline: bool) -> Vector2:
 	var output: float = workflow(game) * (1.0 + game.level("capacity") * 0.10) * boost
 	return Vector2(crew * game.catalog.balance.worker_work, plant * game.catalog.balance.machine_work) * output
 
+static func machine_power(game, item: Dictionary, activity: String) -> float:
+	var specialty: float = game.catalog.balance.machine_activity_bonus if activity in item.activities else 0.0
+	return float(item.power) * (1.0 + specialty)
+
 static func workflow(game) -> float:
 	var delivery := 1.0
-	if game.stage_data()[2] in ["gravel", "pipe", "chambers"]:
+	if game.stage_data()[2] in ["gravel", "pipe", "chambers"] or game.activity() in ["drain","aggregate"]:
 		delivery += game.level("supply") * 0.08
 	var speeds: Array = game.catalog.balance.site_speed
-	return float(speeds[mini(game.state.site, speeds.size() - 1)]) * (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10) * delivery
+	return float(speeds[mini(game.state.site, speeds.size() - 1)]) * (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10) * delivery * game.milestones.multiplier(game)
