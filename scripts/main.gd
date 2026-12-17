@@ -275,6 +275,8 @@ func rebuild_with_effects(previous_effects: Array[Dictionary]) -> void:
 	rebuild()
 	if is_instance_valid(view):
 		view.effects = previous_effects
+		if celebration > 0 and previous_effects.is_empty():
+			view.feedback("contract",0)
 
 func rebuild() -> void:
 	if not is_instance_valid(content):
@@ -325,6 +327,7 @@ func build_site() -> void:
 	meter = ProgressBar.new()
 	meter.show_percentage = false
 	meter.max_value = 1.0
+	meter.step = 0.001
 	meter.custom_minimum_size.y = 18
 	meter.add_theme_stylebox_override("background",round_box(BG,8))
 	meter.add_theme_stylebox_override("fill",round_box(GOLD,8))
@@ -503,9 +506,12 @@ func show_report() -> void:
 	var rows := [
 		["Total contract earnings",game.economy.pounds(stats.earned,1)],
 		["Completion bonus included",game.economy.pounds(stats.bonus,1)],
-		["Workers hired",str(stats.hires)],
+		["Workers on site",str(stats.employed)],
 		["Machinery purchased",str(stats.purchases)]
 	]
+	if stats.partial and stats.earned == 0:
+		rows.clear()
+		sheet.add_child(label("No figures recorded for this earlier job",30,MUTE))
 	for line in rows:
 		var row := box(false,12)
 		sheet.add_child(row)
@@ -513,7 +519,7 @@ func show_report() -> void:
 		expand(caption)
 		row.add_child(caption)
 		row.add_child(label(line[1],37,GREEN,true))
-	if stats.partial:
+	if stats.partial and stats.earned > 0:
 		sheet.add_child(label("Figures recorded since the save update",26,MUTE))
 	if stats.site+1 < game.catalog.contracts.playable.size():
 		sheet.add_child(label("Up next   •   "+game.catalog.title(stats.site+1),35,GOLD,true))
@@ -586,6 +592,8 @@ func feedback(kind: String,amount: float) -> void:
 		var terrain: String = game.stage_data()[2]
 		if terrain in ["pit","trench"]:
 			sound = "dig"
+		elif terrain in ["pipe","gravel"]:
+			sound = terrain
 		elif terrain in ["paving","edged","chambers"]:
 			sound = "impact"
 		elif game.level("mini") > 0 and randi() % 3 == 0:

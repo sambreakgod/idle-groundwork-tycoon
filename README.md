@@ -23,6 +23,12 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 - Workers accrue offline progress at reduced efficiency, up to eight hours by default. Night shift upgrades raise the limit to 24 hours. Offline work ends at contract sign-off.
 - Find Alfie, fix a broken digger or rally the crew at tea break. Settings include music and effects levels, reduced motion, tutorial restart and confirmed save reset. The clearly marked simulated ad buttons let you test rewards.
 
+## Progress and sign-off
+
+The plot changes in sections as the crew works. Tapping adds a share of crew productivity to each manual action. Sign-off records gross construction pay including bonuses, workers present and machinery bought during the job. Version 1 saves retain their fraction of the current stage. Reports for migrated jobs only cover work recorded since the update.
+
+For a repeatable pacing check, the headless test holds continuously and buys a fixed sequence of upgrades as funds allow, without events or ad rewards. It reaches the shovel at 20 seconds, the apprentice at 70 seconds, the first stage at 142 seconds and sign-off at about 11 minutes 16 seconds. Tune work scale, hold interval, crew contribution and stage sizes in `data/contracts.json` and prices in `data/upgrades.json`.
+
 ## Test and export
 
 ```sh
@@ -46,7 +52,7 @@ Android export requires the matching full templates, Android SDK and signing con
 
 ## Extend the game
 
-- `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting terrain, resulting terrain, required work and payout. New terrain types can be drawn in `scripts/site_view.gd`.
+- `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting terrain, resulting terrain, required work and payout. Extend the cached terrain in `scripts/plot.gd` and animated actors in `scripts/site_view.gd`.
 - `data/upgrades.json` and `data/events.json` define costs, growth, unlocks and event timing. Economy, production, contracts, offline progress, persistence, events, audio and presentation live in separate GDScript modules.
-- The current artwork is original procedural vector art, with synthesised sound effects and music. Contractor and stage variety, animation depth and the difficulty curve are the next areas to tune with player feedback.
+- The current artwork is original illustrated sprites and procedural vector art, with synthesised sound effects and music. Contractor and stage variety, animation depth and the difficulty curve are the next areas to tune with player feedback.
 - The browser checks use desktop engines with mobile viewport and input emulation. Check real iPhone Safari and Android Chrome before release. Linux WebKit can report a known Godot framebuffer blit error. The smoke test checks that the site renders and stays playable while continuing to fail on other browser errors. Native packages require separate device and signing validation. The browser build uses local storage through Godot, so clearing site data removes the save. Ads are simulated.

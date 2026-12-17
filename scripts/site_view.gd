@@ -1,14 +1,13 @@
-extends Control
+extends "res://scripts/site_art.gd"
 
 signal worked(held: bool)
 
-const INK := Color("#243638")
-const GOLD := Color("#ffca55")
-const STEEL := Color("#41585c")
-const GRASS := Color("#86ad68")
-const CYAN := Color("#9ec8c5")
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
-const WORK_CELLS := 54
+const Plot = preload("res://scripts/plot.gd")
+const CREW = preload("res://assets/crew.png")
+const EXCAVATOR = preload("res://assets/excavator.png")
+const TRADES := ["player","crew","grounder","driver","ganger","manager"]
+var plot := Plot.new()
 
 var game
 var headquarters := false
@@ -20,8 +19,18 @@ var effects: Array[Dictionary] = []
 var last_point := Vector2(514, 560)
 
 func _ready() -> void:
+	add_child(plot)
+	if not headquarters:
+		plot.update_plot(game)
+		player = plot.target
+		resized.connect(position_plot)
+		position_plot()
 	mouse_exited.connect(cancel_hold)
 	visibility_changed.connect(cancel_hold)
+
+func position_plot() -> void:
+	plot.position = art_offset()
+	plot.scale = Vector2.ONE * art_scale()
 
 func cancel_hold() -> void:
 	pointer = -2
@@ -58,8 +67,10 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or game == null:
 		return
 	time += delta
-	if focus != Vector2.ZERO:
-		player = focus if player == Vector2.ZERO or game.state.reduced_motion else player.move_toward(focus,delta*140)
+	if not headquarters:
+		plot.update_plot(game)
+		player = plot.target if game.state.reduced_motion else player.move_toward(plot.target,delta*140)
+		position_plot()
 	impact = maxf(0,impact-delta*4)
 	if pointer != -2:
 		if game.state.done or headquarters:
@@ -94,35 +105,11 @@ func art_offset() -> Vector2:
 		return (size - Vector2(1000,740)*art_scale())*0.5
 	return Vector2((size.x-1000*art_scale())*0.5,95*art_scale()+impact*4*sin(time*70))
 
-func iso(x: float, y: float) -> Vector2:
-	return Vector2(487 + (x - y) * 42, 242 + (x + y) * 23)
-
-func poly(points: Array, fill: Color, edge: Color = Color.TRANSPARENT, width: float = 2.0) -> void:
-	var packed := PackedVector2Array()
-	for pt: Array in points:
-		packed.append(Vector2(float(pt[0]), float(pt[1])))
-	draw_colored_polygon(packed, fill)
-	if edge.a > 0:
-		packed.append(packed[0])
-		draw_polyline(packed, edge, width, true)
-
-func line(a: Vector2, b: Vector2, colour: Color, width: float = 2.0) -> void:
-	draw_line(a, b, colour, width, true)
-
-func oval(p: Vector2, rx: float, ry: float, colour: Color) -> void:
-	var points := PackedVector2Array()
-	for n in range(18):
-		var angle := TAU * n / 18.0
-		points.append(p + Vector2(cos(angle) * rx, sin(angle) * ry))
-	draw_colored_polygon(points, colour)
-
-func caption(p: Vector2, message: String, font_size: int, colour: Color) -> void:
-	draw_string(ThemeDB.fallback_font, p, message, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, colour)
-
 func _draw() -> void:
 	if game == null or art_scale() <= 0:
 		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#dce9da"))
+	if headquarters:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#dce9da"))
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 	if headquarters:
 		draw_backdrop()
@@ -173,83 +160,13 @@ func draw_island() -> void:
 			line(p, p + Vector2(4, -4 - noise % 5), Color("#a5c080"), 2.0)
 			line(p, p + Vector2(-4, -3), Color("#5d885c"), 2.0)
 
-const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png")]
-const SURFACE = preload("res://assets/ground.png")
-const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb"]
 var impact := 0.0
-var focus := Vector2.ZERO
 var player := Vector2.ZERO
 
-func terrain(x: int, y: int, kind: String) -> void:
-	var p := iso(x,y) + Vector2(0,23)
-	var index := x + y * 9
-	var drain := y == 4 or y == 7
-	var channel := kind in ["trench","pipe","chambers"] and drain
-	if kind in ["trench","pipe","chambers"] and not drain:
-		kind = "lawn"
-	if kind == "edged":
-		kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
-	var uv := Rect2((index * 7 + y) % 9 * 88, ROWS.find(kind) * 50, 88,50)
-	draw_texture_rect_region(SURFACE,Rect2(p-Vector2(44,25),Vector2(88,50)),uv)
-	if channel or (kind == "pit" and (x == 0 or y == 3)):
-		for side in [-1,1]:
-			if not channel and ((side == 1 and y != 3) or (side == -1 and x != 0)):
-				continue
-			poly([[p.x,p.y-23],[p.x+42*side,p.y],[p.x+35*side,p.y+7],[p.x,p.y-13]],Color("#492d2c"))
-			line(p-Vector2(0,22),p+Vector2(42*side,1),Color("#c98648"),3)
-	if channel and kind != "trench":
-		var a := p - Vector2(22,11)
-		var b := p + Vector2(22,13)
-		line(a,b,Color("#713426"),20)
-		line(a,b,Color("#ff7025"),16)
-		line(a-Vector2(0,4),b-Vector2(0,4),Color("#ffc25b"),4)
-		line(p+Vector2(-4,8),p+Vector2(5,-8),Color("#ac4720"),5)
-		if kind == "chambers" and x in [1,4,7]:
-			for h in [1,5,9,13]:
-				oval(p-Vector2(0,h),24,13,INK if h==1 else Color("#8e9296"))
-			oval(p-Vector2(0,14),24,13,Color("#dfd9c7"))
-			oval(p-Vector2(0,14),16,8,Color("#393841"))
-	if kind == "rubbish":
-		if index % 4 == 0:
-			oval(p,23,9,Color("#46543e"))
-			for i in [0,1]:
-				var q := p + Vector2(i*15-7,i*5)
-				oval(q-Vector2(0,12),13,15,INK)
-				oval(q-Vector2(2,15),10,11,Color("#485567"))
-				line(q-Vector2(6,13),q-Vector2(3,21),Color("#929599"),3)
-				line(q-Vector2(0,25),q-Vector2(3,31),INK,7)
-		elif index % 5 == 0:
-			oval(p,21,11,INK)
-			oval(p-Vector2(0,6),21,11,STEEL)
-			oval(p-Vector2(0,6),12,6,INK)
-			line(p+Vector2(-20,-11),p+Vector2(16,6),Color("#e7bc78"),5)
-		else:
-			for i in range(4):
-				var q := p + Vector2(i*5,0)
-				var tip := q+Vector2(i*10-15,-15-(index*i)%14)
-				line(q,tip,Color("#386436"),6)
-				line(q,tip+Vector2(2,1),Color("#b6d94b"),3)
-				if i==2 and index%2:
-					oval(tip,4,4,GOLD)
-
 func draw_scene() -> void:
-	draw_texture(LANES[game.state.site],Vector2(0,-95))
 	var stage: Array = game.stage_data()
 	var fraction := float(game.state.work) / float(stage[3])
 	var objects: Array = []
-	var active_cells := 18 if stage[2] in ["trench","pipe","chambers"] else WORK_CELLS
-	var count := floori(fraction * active_cells)
-	var rank := 0
-	for y in range(3,9):
-		for col in range(9):
-			var x := col if y%2 else 8-col
-			var active := active_cells == WORK_CELLS or y in [4,7]
-			var kind: String = stage[2] if rank < count else stage[1]
-			terrain(x,y,kind)
-			if active:
-				if rank == mini(count,active_cells-1):
-					focus = iso(x,y)+Vector2(0,23)
-				rank += 1
 	var piles := 0
 	match stage[2]:
 		"pit","trench": piles = ceili(fraction*4)
@@ -260,8 +177,6 @@ func draw_scene() -> void:
 	objects.append([Vector2(886,345),"cabin",1])
 	for point: Vector2 in [Vector2(67,451),Vector2(123,485),Vector2(706,584),Vector2(782,538)]:
 		objects.append([point,"cone",0])
-	if player==Vector2.ZERO:
-		player = focus
 	var motion := time if not game.state.reduced_motion and not game.state.done else 0.0
 	var roles: Array = []
 	for role: String in game.production.CREW_POWER:
@@ -273,13 +188,15 @@ func draw_scene() -> void:
 	for n in range(mini(8-roles.size(),game.level("temp"))):
 		roles.append("crew")
 	for i in range(roles.size()):
-		var t := fposmod(motion*0.21+i*0.37,1.0)
+		var t := fposmod(motion*0.155+i*0.37,1.0)
 		var dest := iso(1+(i*3)%7,4+i%4)
+		if stage[2] in ["trench","pipe","chambers"]:
+			dest = iso(1+(i*3)%7,4 if i%2==0 else 7)+Vector2(-30,22)
 		var pos := dest.lerp(iso(7.7,2.8), smoothstep(0.35,0.66,t)-smoothstep(0.7,1.0,t))
 		if roles[i]=="manager" or game.event_state.id=="tea":
 			pos = Vector2(746+i%4*40,338+i/4*50)
 		objects.append([pos,"crew",{"i":i,"role":roles[i],"walk":t>0.35,"carry":t>0.65}])
-	objects.append([player+Vector2(-31,6),"crew",{"i":0,"role":"player","walk":player.distance_to(focus)>6}])
+	objects.append([player+Vector2(-31,6),"crew",{"i":0,"role":"player","walk":player.distance_to(plot.target)>6}])
 	if game.level("barrow")>0:
 		var bar := iso(3.5+sin(motion*0.85)*2.6,8.1)
 		objects.append([bar,"crew",{"i":1,"role":"barrow","walk":true}])
@@ -288,9 +205,15 @@ func draw_scene() -> void:
 		objects.append([iso(6.7,4.4),"digger",game.level("excavator")>0])
 	if game.level("dumper")>0:
 		var travel := smoothstep(2.4,4.3,cycle)-smoothstep(5.4,7.0,cycle)
-		objects.append([iso(8.3,3.6).lerp(iso(2,6),travel),"dumper",1])
+		objects.append([(iso(6.7,4.4)+Vector2(81,11)).lerp(iso(2,6),travel),"dumper",1])
 	if game.level("compactor")>0:
-		objects.append([iso(4+3*sin(motion*0.8),6.7),"compactor",0])
+		var compact_pos := Vector2(750,312)
+		if stage[2] in ["gravel","compacted","graded"]:
+			var lane := 5.5 - 2.0*cos(motion*PI/25.0)
+			if stage[2]=="gravel":
+				lane = minf(lane,3.5+floorf(fraction*5))
+			compact_pos = iso(4.0-3.2*cos(motion*PI/5.0),lane)
+		objects.append([compact_pos,"compactor",0])
 	if game.level("handler")>0:
 		objects.append([iso(3.3,3.4)+Vector2(cos(motion)*24,0),"dumper",2])
 	objects.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
@@ -317,25 +240,22 @@ func draw_object(p: Vector2, kind: String, detail: Variant, motion: float) -> vo
 		var build := Vector2(1.32,1.27) if detail.role=="player" else Vector2(1.03+0.14*(detail.i%3),1.02+0.1*(detail.i%2))
 		draw_set_transform(art_offset()+p*art_scale(),0,build*art_scale())
 	match kind:
-		"house": building(true, 0)
-		"cabin": building(false, int(detail))
+		"cabin": building(int(detail))
 		"tree": tree(motion)
-		"fence": fence()
 		"cone": cone()
 		"pallet": pallet()
 		"soil": soil()
 		"crew": worker(motion, detail)
-		"barrow": barrow()
 		"digger": digger(motion if game.event_state.id != "digger" else 0.0, bool(detail))
 		"dumper": dumper(motion, int(detail))
 		"compactor": compactor(motion)
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 
-func building(house: bool, tier: int) -> void:
-	var width := 115.0 if house else 55.0 + tier * 15.0
-	var height := 100.0 if house else 42.0 + tier * 13.0
-	var dusk: Color = Color("#9d5847") if house else [Color("#80644b"), Color("#526b69"), Color("#647978")][tier]
-	var light := Color("#bc7258") if house else dusk.lightened(0.2)
+func building(tier: int) -> void:
+	var width := 55.0 + tier * 15.0
+	var height := 42.0 + tier * 13.0
+	var dusk: Color = [Color("#80644b"), Color("#526b69"), Color("#647978")][tier]
+	var light := dusk.lightened(0.2)
 	oval(Vector2(0, 5), width * 1.15, width * 0.50, Color("#5c786455"))
 	poly([[-width, -width*0.47],[0,0],[0,-height],[-width,-height-width*0.47]], dusk, INK)
 	poly([[0,0],[width,-width*0.47],[width,-height-width*0.47],[0,-height]], light, INK)
@@ -343,26 +263,12 @@ func building(house: bool, tier: int) -> void:
 		var h := float(row*11)
 		line(Vector2(-width,-width*0.47-h), Vector2(0,-h), dusk.darkened(0.18), 1)
 		line(Vector2(0,-h), Vector2(width,-width*0.47-h), light.lightened(0.2), 1)
-		if house:
-			for j in range(1, 6):
-				var x := j * width / 6.0 + (row % 2) * 6.0
-				line(Vector2(x, -x*0.47-h), Vector2(x,-x*0.47-h-9), light.lightened(0.17), 1)
-	var roof := Color("#495a65") if house else Color("#3d5555")
-	var peak := 42.0 if house else 11.0
+	var roof := Color("#3d5555")
+	var peak := 11.0
 	poly([[-width-5,-height-width*0.47], [0,-height-width*0.94-peak], [width+5,-height-width*0.47], [0,-height+3]], roof, INK, 3)
-	if house:
-		poly([[-width-5,-height-width*0.47],[0,-height+3],[width*0.53,-height-width*0.30-peak],[0,-height-width*0.94-peak]], roof.lightened(0.15), INK, 2)
-		for j in range(1, 6):
-			line(Vector2(-width + j*20,-height-width*0.47+j*9.4), Vector2(j*10,-height-width*0.94-peak+j*13.5), Color("#72808a"), 1.5)
-		poly([[-38,-height-126],[-19,-height-119],[-19,-height-74],[-38,-height-81]], dusk, INK)
-		poly([[-19,-height-119],[-8,-height-125],[-8,-height-80],[-19,-height-74]], light, INK)
-		line(Vector2(-40,-height-127), Vector2(-18,-height-119), Color("#dac29f"), 5)
 	window(Vector2(-width*0.68,-height*0.45-width*0.32), 29, 27, 1)
 	window(Vector2(width*0.55,-height*0.45-width*0.26), 34, 29, -1)
-	if house:
-		window(Vector2(-width*0.66,-height*0.82-width*0.32), 30, 24, 1)
-		window(Vector2(width*0.54,-height*0.83-width*0.26), 32, 24, -1)
-	var door := Color("#394e50") if house else Color("#deb477")
+	var door := Color("#deb477")
 	var dx := 13.0
 	poly([[dx,-7],[dx+25,-19],[dx+25,-63],[dx,-51]], door, INK)
 	line(Vector2(dx+8,-30),Vector2(dx+13,-32),GOLD,3)
@@ -381,15 +287,6 @@ func tree(motion: float) -> void:
 		var p := Vector2(sin(i * 3.2 + 1.0) * 31 + sin(motion * 1.1) * 1.5,-57 + cos(i * 2.2) * 25)
 		draw_circle(p, 24.0 - i % 2 * 3.0, Color("#4d795c").lightened(i * 0.065), true, -1, true)
 		oval(p + Vector2(-5,-9), 12, 5, Color("#a5ba795e"))
-
-func fence() -> void:
-	for i in range(2):
-		var x := i*41
-		line(Vector2(x,i*22),Vector2(x,i*22-45),INK,5)
-	poly([[0,-43],[41,-21],[41,19],[0,-3]],Color("#e3bd7488"),Color("#616b50"),2)
-	for i in range(1,5):
-		line(Vector2(i*8,i*4.4-40),Vector2(i*8,i*4.4-1),Color("#788272"),1)
-	line(Vector2(0,-23), Vector2(41,-1), Color("#b7a473"), 3)
 
 func cone() -> void:
 	oval(Vector2(0,2),14,6,Color("#39464377"))
@@ -416,9 +313,9 @@ func soil() -> void:
 
 func worker(motion: float, info: Dictionary) -> void:
 	var role: String = info.role
-	var phase := motion * (8.0 if role == "player" else 6.0) + int(info.i) * 2.34
-	var bob := sin(phase * 2.0) * 2.4
-	var resting: bool = role=="manager" or game.event_state.id=="tea" or game.state.done
+	var phase := motion * 6.0 + int(info.i) * 2.34
+	var bob := sin(phase) * 1.5
+	var resting: bool = role=="manager" or (game.event_state.id=="tea" and role!="player") or game.state.done
 	var walking: bool = info.get("walk",false) and not resting
 	var stride := sin(phase) * 8 if walking else 0.0
 	if role=="player":
@@ -428,27 +325,12 @@ func worker(motion: float, info: Dictionary) -> void:
 		var boot := Vector2(foot*(9-stride),-2)
 		line(boot-Vector2(4,0),boot+Vector2(10,0),INK,9)
 		line(boot-Vector2(3,1),boot+Vector2(8,1),Color("#b47436"),4)
-	var vest := Color("#f5b84f") if role in ["player","manager"] else Color("#df8652") if role in ["driver","ganger"] else Color("#cfdb63")
 	var skin := Color("#bf855f") if role in ["grounder","ganger"] else Color("#edb981")
 	oval(Vector2(0,1),23,9,Color("#40493766"))
 	line(Vector2(-7,-19),Vector2(-9+stride,-2),INK,8)
 	line(Vector2(7,-19),Vector2(9-stride,0),INK,8)
-	poly([[-13,-21+bob],[12,-21+bob],[11,-43+bob],[0,-48+bob],[-13,-41+bob]],vest,INK,2)
-	line(Vector2(-9,-29+bob),Vector2(9,-29+bob),Color("#f8edce"),3)
-	line(Vector2(-5,-42+bob),Vector2(-5,-24+bob),Color("#f8edce"),2)
-	draw_circle(Vector2(0,-54+bob),14,INK,true,-1,true)
-	draw_circle(Vector2(0,-55+bob),11,skin,true,-1,true)
-	draw_circle(Vector2(4,-55+bob),1.8,INK,true,-1,true)
-	draw_circle(Vector2(-3,-55+bob),1.6,INK,true,-1,true)
-	if role == "crew":
-		draw_arc(Vector2(1,-49+bob),2.3,0,TAU,12,INK,1.3,true)
-	elif role in ["grounder","ganger"]:
-		line(Vector2(-6,-59+bob),Vector2(-1,-57+bob),INK,1.7)
-		line(Vector2(2,-57+bob),Vector2(8,-60+bob),INK,1.7)
-		line(Vector2(-1,-49+bob),Vector2(5,-50+bob),INK,1.4)
-	else:
-		line(Vector2(-1,-49+bob),Vector2(5,-50+bob),INK,1.4)
-	poly([[-15,-59+bob],[-11,-68+bob],[-1,-72+bob],[9,-68+bob],[13,-59+bob],[18,-57+bob],[-15,-57+bob]],Color("#fff1c4") if role == "manager" else GOLD,INK,2)
+	var portrait := 1 if role=="barrow" else TRADES.find(role)
+	draw_texture_rect_region(CREW,Rect2(-32,-88+bob,64,96),Rect2(portrait*128,0,128,192))
 	if role=="barrow" and not resting:
 		line(Vector2(9,-36),Vector2(26,-23),skin,7)
 		line(Vector2(24,-22),Vector2(82,-9),INK,5)
@@ -484,14 +366,6 @@ func worker(motion: float, info: Dictionary) -> void:
 		var tip := end + Vector2(8,8)
 		poly([[end.x-4,end.y+2],[end.x+4,end.y-4],[tip.x+4,tip.y],[tip.x,tip.y+5],[tip.x-6,tip.y+2]],Color("#8daca8"),INK,1.5)
 
-func barrow() -> void:
-	oval(Vector2(0,3),30,10,Color("#39464366"))
-	draw_circle(Vector2(17,-2),9,INK,true,-1,true)
-	draw_circle(Vector2(17,-2),4,Color("#bdab82"),true,-1,true)
-	line(Vector2(-37,-16),Vector2(18,-4),INK,4)
-	poly([[-25,-22],[26,-18],[17,-7],[-14,-8]],Color("#739995"),INK,2)
-	poly([[-25,-22],[-9,-32],[26,-18],[10,-12]],Color("#395e58"),INK,2)
-
 func operator_head(p: Vector2) -> void:
 	draw_circle(p,11,INK)
 	draw_circle(p,9,Color("#efb37d"))
@@ -502,19 +376,12 @@ func operator_head(p: Vector2) -> void:
 func digger(motion: float, large: bool) -> void:
 	var scale_up := 1.22 if large else 1.0
 	oval(Vector2(12,4),62*scale_up,18,Color("#3c4a3e77"))
-	poly([[-44,-13],[27,-11],[52,-2],[39,11],[-23,9],[-45,2]],INK)
-	for i in range(7):
-		line(Vector2(i*10-37,2),Vector2(i*10-28,6),Color("#698080"),3)
-	poly([[-43,-20],[-23,-36],[27,-33],[43,-14],[23,-9],[-32,-10]],Color("#ce9140"),INK,2.5)
-	poly([[-27,-34],[-27,-68],[-8,-81],[19,-69],[19,-34]],GOLD,INK,3)
-	poly([[-20,-63],[-7,-73],[13,-65],[13,-42],[-20,-45]],Color("#80a9aa"),INK,2)
-	line(Vector2(-16,-56),Vector2(-2,-66),Color("#bdd6cb"),3)
-	line(Vector2(-40,-23),Vector2(-32,-24),Color("#f7e3a2"),4)
-	operator_head(Vector2(-4,-54))
+	draw_texture_rect(EXCAVATOR,Rect2(-63,-87,128,109),false)
+	operator_head(Vector2(-15,-55))
 	var joint := Vector2(21,-38)
 	var cycle := fposmod(motion,7.0)
-	var lift := smoothstep(0.65,1.9,cycle)-smoothstep(2.6,3.7,cycle)
-	var reach := smoothstep(0.85,2.0,cycle)-smoothstep(2.6,3.5,cycle)
+	var lift := smoothstep(0.65,1.9,cycle)-smoothstep(2.6,5.8,cycle)
+	var reach := smoothstep(0.85,2.0,cycle)-smoothstep(2.6,5.5,cycle)
 	var elbow := Vector2((38+reach*21)*scale_up,-63-lift*46)
 	var bucket := Vector2((51+reach*49)*scale_up,-5-lift*77)
 	var tilt := smoothstep(1.9,2.3,cycle)-smoothstep(2.4,2.9,cycle)
@@ -524,13 +391,18 @@ func digger(motion: float, large: bool) -> void:
 		line(elbow,bucket,colour,thickness)
 	line(joint+Vector2(2,6),elbow+Vector2(5,13),STEEL,4)
 	draw_circle(elbow,4,INK,true,-1,true)
-	bucket.x += tilt*11
-	line(bucket,bucket+Vector2(-13+tilt*25,13),INK,10)
+	draw_circle(bucket,6,INK)
+	var curl := 1.4*tilt-0.45
+	var tooth := Vector2(-15,12).rotated(curl)
+	var lip := Vector2(8,14).rotated(curl)
+	var back := Vector2(12,-4).rotated(curl)
+	draw_colored_polygon(PackedVector2Array([bucket,bucket+back,bucket+lip,bucket+tooth]),Color("#536177"))
+	draw_polyline(PackedVector2Array([bucket,bucket+back,bucket+lip,bucket+tooth,bucket]),INK,3,true)
+	for i in range(3):
+		var edge := bucket+tooth.lerp(lip,0.3*i)
+		line(edge,edge+Vector2(-3,5).rotated(curl),INK,3)
 	if cycle>0.6 and cycle<2.15:
 		oval(bucket+Vector2(1,15),15,9,Color("#975032"))
-	poly([[bucket.x-12,bucket.y-3],[bucket.x+12,bucket.y-1],[bucket.x+16,bucket.y+13],[bucket.x+3,bucket.y+17],[bucket.x-8,bucket.y+13]],STEEL,INK,2)
-	for i in range(3):
-		line(bucket+Vector2(-3+i*6,13),bucket+Vector2(i*6,18),INK,3)
 	if cycle>2.0 and cycle<2.5:
 		for i in range(4):
 			var drift := fposmod(motion*3.0 + i*0.2,1.0)
@@ -552,6 +424,9 @@ func dumper(motion: float, model: int) -> void:
 		if cycle>2.12 and cycle<4.75:
 			oval(Vector2(32,-47),24,11,Color("#ba7943"))
 		poly([[6,-27-tip*25],[40,-23],[58,-46+tip*22],[6,-52-tip*16]],Color("#f5ac28"),INK,3)
+		for i in range(3):
+			var rib := Vector2(15+i*11,-42+tip*(i*6-6))
+			line(rib,rib+Vector2(-3,10-tip*5),Color("#af6627"),3)
 		line(Vector2(8,-49-tip*16),Vector2(55,-44+tip*22),GOLD,5)
 		if tip>0.65:
 			for i in range(7):
@@ -565,15 +440,27 @@ func dumper(motion: float, model: int) -> void:
 func compactor(motion: float) -> void:
 	oval(Vector2(0,2),27,10,Color("#40544777"))
 	poly([[-22,-1],[5,5],[23,-2],[0,-8]],STEEL,INK,2)
-	var shake := sin(motion*40)*1.7
+	var running: bool = game.stage_data()[2] in ["compacted","gravel","graded"]
+	var shake := sin(motion*40)*1.7 if running else 0.0
+	if running:
+		var stride := sin(motion*9)*6
+		for side in [-1,1]:
+			line(Vector2(44,-20),Vector2(44+side*(8+stride),0),INK,8)
+		draw_texture_rect_region(CREW,Rect2(15,-78,58,87),Rect2(384,0,128,192))
+		line(Vector2(44,-36),Vector2(29,-44),Color("#efb37d"),6)
 	poly([[-13,-5+shake],[14,-5+shake],[14,-21+shake],[-13,-21+shake]],GOLD,INK,2)
+	draw_rect(Rect2(-9,-28+shake,20,10),STEEL)
+	for x in range(-8,9,5):
+		line(Vector2(x,-26+shake),Vector2(x,-22+shake),INK,2)
 	line(Vector2(7,-15),Vector2(28,-46),INK,4)
 	line(Vector2(24,-48),Vector2(36,-43),STEEL,4)
 
 func draw_hq() -> void:
 	for y in range(2,9):
 		for x in range(1,8):
-			terrain(x,y,"graded" if x in [4,5] else "lawn")
+			var tile := iso(x,y)+Vector2(0,23)
+			var row := 3 if x in [4,5] else 4
+			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(44,25),Vector2(88,50)),Rect2(x*88,row*50,88,50))
 	draw_object(iso(4.7,3.3),"cabin",game.state.hq,time)
 	draw_object(iso(1.3,3.4),"tree",0,time)
 	draw_object(iso(8.8,6.4),"pallet",0,time)
@@ -610,6 +497,15 @@ func draw_effects() -> void:
 		var p: Vector2 = fx.p
 		var alpha := 1.0 - age / 1.05
 		if not game.state.reduced_motion:
+			if fx.kind == "contract":
+				for i in range(64):
+					var side := 1 if i%2 == 0 else -1
+					var x := side * (470 - age * (140 + i*47%600))
+					var y := 140 + age * (860*age - 960 - i*31%480)
+					var tint: Color = [GOLD,CYAN,Color("#ff7560"),Color("#92fa9c")][i%4]
+					tint.a = minf(1.0,alpha*3)
+					var point := p + Vector2(x,y)
+					draw_line(point,point+Vector2.from_angle(i+age*12)*18,tint,8)
 			if fx.kind=="work":
 				for puff in range(3):
 					oval(p+Vector2((puff-1)*age*55,-age*30),8+age*18,6+age*13,Color(0.95,0.84,0.62,alpha*0.42))

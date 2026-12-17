@@ -6,7 +6,7 @@ const FILE := "user://groundworks.json"
 
 static func fresh() -> Dictionary:
 	return {
-		"earned": 0.0, "bonus": 0.0, "hires": 0, "purchases": 0, "partial": false,
+		"earned": 0.0, "bonus": 0.0, "employed": 0, "hires": 0, "purchases": 0, "partial": false,
 		"version": VERSION, "balance": 0.0, "site": 0, "stage": 0, "work": 0.0,
 		"done": false, "levels": {}, "hq": 0, "auto": false, "spend": 25,
 		"allowance": 0.0, "tutorial": 0, "sfx": 0.65, "music": 0.25,
@@ -40,7 +40,7 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 	data.partial = legacy or raw.get("partial")==true
 	for key in ["earned","bonus"]:
 		data[key] = number(raw.get(key),0,1e18)
-	for key in ["hires","purchases"]:
+	for key in ["hires","purchases","employed"]:
 		data[key] = int(number(raw.get(key),0,100000))
 	data.balance = number(raw.get("balance"), 0.0, 1e18)
 	data.hq = int(number(raw.get("hq"), 0, 2))

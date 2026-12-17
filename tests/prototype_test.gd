@@ -115,7 +115,9 @@ func test_offline() -> void:
 	var earned := float(game.state.balance)
 	check(game.save_store.write(game.state,now+10800,TEST_SAVE) == OK,"Checkpoint before displaying the offline payout")
 	game.state = game.save_store.load_state(game.catalog,TEST_SAVE)
+	check(game.state.employed == 1 and game.state.bonus == 160 and is_equal_approx(game.state.earned,summary.cash),"Offline report preserves returning workers and gross pay")
 	check(game.offline.settle(game,now+10800).is_empty() and is_equal_approx(earned,game.state.balance),"Relaunch cannot repeat the payout")
+	check(game.start_next() and game.state.employed == 0 and game.state.earned == 0 and game.level("crew") == 1,"New report starts empty while staff carry over")
 	var newer := Game.new()
 	newer.state.levels.crew = 1
 	newer.state.stamp = now

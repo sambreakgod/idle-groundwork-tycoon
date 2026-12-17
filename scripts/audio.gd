@@ -14,6 +14,8 @@ func _ready() -> void:
 	add_child(music)
 	sounds.work = synth(0.13, [88.0], 0.65, false)
 	sounds.dig = synth(0.18, [73.0, 111.0], 0.76, false)
+	sounds.pipe = synth(0.22, [248.0, 189.0], 0.19, false)
+	sounds.gravel = synth(0.20, [103.0, 84.0, 69.0], 0.81, false)
 	sounds.impact = synth(0.12, [66.0, 132.0], 0.42, false)
 	sounds.machine = synth(0.25, [51.0, 102.0], 0.33, false)
 	sounds.purchase = synth(0.27, [435.0, 650.0, 870.0], 0.0, false)
@@ -36,7 +38,7 @@ func unlock(state: Dictionary) -> void:
 func play(kind: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	if kind in ["work","dig","impact","machine"]:
+	if kind in ["work","dig","impact","machine","pipe","gravel"]:
 		if Time.get_ticks_msec() - last_work < 96:
 			return
 		last_work = Time.get_ticks_msec()

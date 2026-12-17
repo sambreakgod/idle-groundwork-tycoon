@@ -126,6 +126,7 @@ func start_next() -> bool:
 	state.partial = false
 	state.purchases = 0
 	state.hires = 0
+	state.employed = 0
 	state.site += 1
 	state.stage = 0
 	state.work = 0.0
