@@ -3,7 +3,8 @@ extends RefCounted
 const CREW_POWER := {"crew": 1.4, "grounder": 5.0, "driver": 8.0, "ganger": 13.0, "manager": 20.0}
 
 static func manual(game) -> float:
-	return (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game)
+	var contribution: float = automatic(game) * game.catalog.contracts.manual_crew_share
+	return contribution + float(game.catalog.contracts.work_scale) * (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game)
 
 static func automatic(game, offline: bool = false) -> float:
 	var crew := 0.0
@@ -24,7 +25,7 @@ static func automatic(game, offline: bool = false) -> float:
 			boost *= 0.75
 		if game.event_state.boost > 0:
 			boost *= 1.5
-	return (crew + plant) * workflow(game) * (1.0 + game.level("capacity") * 0.10) * boost
+	return float(game.catalog.contracts.work_scale) * (crew + plant) * workflow(game) * (1.0 + game.level("capacity") * 0.10) * boost
 
 static func workflow(game) -> float:
 	var delivery := 1.0

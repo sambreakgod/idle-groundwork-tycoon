@@ -1,10 +1,12 @@
 extends RefCounted
 
-const VERSION := 1
+const VERSION := 2
+const LEGACY_WORK := [[20,42,58,75],[150,185,225,260,275],[395,490,545,645,750]]
 const FILE := "user://groundworks.json"
 
 static func fresh() -> Dictionary:
 	return {
+		"earned": 0.0, "bonus": 0.0, "hires": 0, "purchases": 0, "partial": false,
 		"version": VERSION, "balance": 0.0, "site": 0, "stage": 0, "work": 0.0,
 		"done": false, "levels": {}, "hq": 0, "auto": false, "spend": 25,
 		"allowance": 0.0, "tutorial": 0, "sfx": 0.65, "music": 0.25,
@@ -24,7 +26,7 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 	if parser.parse(FileAccess.get_file_as_string(path)) != OK:
 		return data
 	var raw: Variant = parser.data
-	if not raw is Dictionary or raw.get("version") != VERSION:
+	if not raw is Dictionary or (raw.get("version") != 1 and raw.get("version") != VERSION):
 		return data
 	var sites: Array = catalog.contracts.playable
 	data.site = int(number(raw.get("site"), 0, sites.size() - 1))
@@ -32,7 +34,14 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 	data.stage = int(number(raw.get("stage"), 0, stages.size() - 1))
 	data.done = raw.get("done") == true and data.stage == stages.size() - 1
 	var required := float(stages[data.stage][3])
-	data.work = required if data.done else number(raw.get("work"), 0.0, required - 0.000001)
+	var legacy: bool = raw.version == 1
+	var prior: float = LEGACY_WORK[data.site][data.stage] if legacy else required
+	data.work = required if data.done else number(raw.get("work"),0,prior) / prior * required
+	data.partial = legacy or raw.get("partial")==true
+	for key in ["earned","bonus"]:
+		data[key] = number(raw.get(key),0,1e18)
+	for key in ["hires","purchases"]:
+		data[key] = int(number(raw.get(key),0,100000))
 	data.balance = number(raw.get("balance"), 0.0, 1e18)
 	data.hq = int(number(raw.get("hq"), 0, 2))
 	data.auto = raw.get("auto") == true and data.hq == 2

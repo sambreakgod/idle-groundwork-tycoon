@@ -74,6 +74,11 @@ func buy(item: Dictionary, amount: int, automatic: bool = false) -> bool:
 		return false
 	state.balance -= order.cost
 	state.allowance = minf(state.balance, state.allowance - (order.cost if automatic else 0))
+	if not state.done:
+		if item.scope=="crew" or item.id=="temp":
+			state.hires += order.count
+		if item.scope=="machine":
+			state.purchases += order.count
 	state.levels[item.id] = level(item.id) + order.count
 	if state.tutorial == 2 and item.id == "dig":
 		state.tutorial = 3
@@ -116,6 +121,11 @@ func start_next() -> bool:
 	for item: Dictionary in catalog.upgrades:
 		if item.scope == "site":
 			state.levels.erase(item.id)
+	state.earned = 0.0
+	state.bonus = 0.0
+	state.partial = false
+	state.purchases = 0
+	state.hires = 0
 	state.site += 1
 	state.stage = 0
 	state.work = 0.0
