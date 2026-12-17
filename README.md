@@ -13,7 +13,7 @@ bash tools/setup-godot.sh
 .runtime/godot-4.3/godot --editor
 ```
 
-On other platforms, install [Godot 4.3 stable and matching export templates](https://godotengine.org/download/archive/4.3-stable/) and substitute your Godot executable in the commands below. Browser saves are stored per browser profile and origin. The native editor build uses Godot's per-user data folder.
+On other platforms, install [Godot 4.3 stable and matching export templates](https://godotengine.org/download/archive/4.3-stable/) and substitute your Godot executable in the commands below. Browser saves use IndexedDB and are stored per browser profile and origin. Use a regular tab in an up-to-date browser with WebGL 2 and local site storage enabled. The native editor build uses Godot's per-user data folder.
 
 ## Play the prototype
 
@@ -39,7 +39,7 @@ Open `http://localhost:4173/` using an up-to-date WebGL 2 browser. The headless 
 ## GitHub Pages
 
 1. In the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
-2. The workflow validates pull requests and creates a web export artifact. A push to `main` after merge, or a manual workflow run from `main`, can deploy through the `github-pages` environment.
+2. The workflow runs the game tests and checks the mobile export in Chromium and WebKit under a Pages-style subpath before uploading the web artifact. A push to `main` after merge automatically deploys through the `github-pages` environment. If a previous deployment failed before Pages was enabled, rerun it or use **Run workflow** from `main`.
 3. Check the Actions deployment result and open the published site. The expected URL is [sambreakgod.github.io/idle-groundwork-tycoon](https://sambreakgod.github.io/idle-groundwork-tycoon/).
 
 Android export requires the matching full templates, Android SDK and signing configuration. iOS export requires the matching templates, macOS, Xcode and an Apple team. Export presets supply the bundle identifiers and the project specifies portrait orientation.
@@ -49,4 +49,4 @@ Android export requires the matching full templates, Android SDK and signing con
 - `data/contracts.json` holds the complete campaign list and playable stage definitions. A stage specifies its name, starting terrain, resulting terrain, required work and payout. New terrain types can be drawn in `scripts/site_view.gd`.
 - `data/upgrades.json` and `data/events.json` define costs, growth, unlocks and event timing. Economy, production, contracts, offline progress, persistence, events, audio and presentation live in separate GDScript modules.
 - The current artwork is original procedural vector art, with synthesised sound effects and music. Contractor and stage variety, animation depth and the difficulty curve are the next areas to tune with player feedback.
-- Phone hardware, mobile Safari, Android packages and iOS packages require device and signing validation before release. The browser build uses local storage through Godot, so clearing site data removes the save. Ads are simulated.
+- The browser checks use desktop engines with mobile viewport and input emulation. Check real iPhone Safari and Android Chrome before release. Native packages require separate device and signing validation. The browser build uses local storage through Godot, so clearing site data removes the save. Ads are simulated.

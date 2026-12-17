@@ -31,6 +31,21 @@ jobs:
           test -s build/web/index.pck
           test -s build/web/index.wasm
           touch build/web/.nojekyll
+      - name: Test mobile browser export
+        env:
+          GROUNDWORKS_WEB_URL: http://127.0.0.1:4173/idle-groundwork-tycoon/
+        run: |
+          npm install --prefix build/browser-test --no-package-lock --no-audit --no-fund playwright@1.58.2
+          build/browser-test/node_modules/.bin/playwright install --with-deps chromium webkit
+          mkdir -p build/pages-test
+          ln -s ../web build/pages-test/idle-groundwork-tycoon
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory build/pages-test &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --retry 10 --retry-connrefused --fail --silent "$GROUNDWORKS_WEB_URL" > /dev/null
+          export NODE_PATH="$PWD/build/browser-test/node_modules"
+          node tests/mobile_web.cjs
+          node tests/mobile_web.cjs --webkit
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
@@ -49,6 +64,12 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v5
+      - name: Read GitHub Pages configuration
+        uses: actions/configure-pages@v5
+        id: pages
+      - name: Explain Pages setup if configuration failed
+        if: failure() && steps.pages.outcome == 'failure'
+        run: |
+          echo "::error::In repository Settings > Pages, set the source to GitHub Actions, then rerun this workflow from main."
       - uses: actions/deploy-pages@v4
         id: deployment
