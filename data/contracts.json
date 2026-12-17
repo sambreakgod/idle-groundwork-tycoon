@@ -1,0 +1,32 @@
+{
+  "chapters": [
+    ["The Odd Job Man", ["Garden Clearance", "Driveway", "Garden Drainage", "Patio", "House Extension"]],
+    ["The Small Contractor", ["Car Park", "Bungalow", "Detached House", "Small Housing Development", "Industrial Yard"]],
+    ["The Groundworks Firm", ["Housing Estate", "School", "Supermarket", "Industrial Unit", "Retail Park"]],
+    ["The Big Boys", ["Office Complex", "Hospital", "Warehouse", "Shopping Centre", "Football Stadium"]],
+    ["Civil Engineering", ["Roundabout", "Dual Carriageway", "Bridge", "Motorway Junction", "Railway Station"]],
+    ["Construction Empire", ["Skyscraper", "Reservoir", "Container Port", "Motorway", "International Airport"]]
+  ],
+  "playable": [
+    {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160, "stages": [
+      ["Clear rubbish and weeds", "rubbish", "earth", 20, 30],
+      ["Dig out unwanted soil", "earth", "pit", 42, 65],
+      ["Level the ground", "pit", "graded", 58, 90],
+      ["Lay the lawn", "graded", "lawn", 75, 130]
+    ]},
+    {"address": "7 Rowan Close", "pay": 4, "bonus": 600, "stages": [
+      ["Excavate the drive", "old", "pit", 150, 100],
+      ["Deliver aggregate", "pit", "gravel", 185, 145],
+      ["Spread and compact", "gravel", "compacted", 225, 180],
+      ["Lay the block paving", "compacted", "paving", 260, 215],
+      ["Finish the edging", "paving", "edged", 275, 240]
+    ]},
+    {"address": "42 Foxglove Road", "pay": 6.5, "bonus": 2200, "stages": [
+      ["Excavate trenches", "lawn", "trench", 395, 270],
+      ["Lay drainage pipes", "trench", "pipe", 490, 350],
+      ["Fit inspection chambers", "pipe", "chambers", 545, 430],
+      ["Backfill trenches", "chambers", "graded", 645, 520],
+      ["Restore the garden", "graded", "restored", 750, 700]
+    ]}
+  ]
+}
