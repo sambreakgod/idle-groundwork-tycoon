@@ -1,0 +1,164 @@
+const assert = require('node:assert/strict');
+const { chromium, devices, webkit } = require('playwright');
+
+// Godot's Compatibility renderer can emit this redundant blit diagnostic
+// in Linux WebKit. Assert the actual rendered canvas separately.
+// https://github.com/godotengine/godot/issues/122816
+const webkitSelfBlit = /^WebGL: INVALID_OPERATION: glBlitFramebuffer: Read and write color attachments cannot be the same image\.( \(No more validation messages will be reported\))?$/;
+
+const baseURL = process.env.GROUNDWORKS_WEB_URL ?? 'http://127.0.0.1:4173/idle-groundwork-tycoon/';
+
+async function savedGame(page) {
+  return page.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      const database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        if (!database.objectStoreNames.contains('FILE_DATA')) continue;
+        const entries = await new Promise((resolve, reject) => {
+          const request = database.transaction('FILE_DATA').objectStore('FILE_DATA').openCursor();
+          request.onsuccess = () => {
+            const entry = request.result;
+            if (!entry || String(entry.key).endsWith('/groundworks.json')) {
+              resolve(entry?.value?.contents);
+            } else {
+              entry.continue();
+            }
+          };
+          request.onerror = () => reject(request.error);
+        });
+        if (entries) return JSON.parse(new TextDecoder().decode(entries));
+      } finally {
+        database.close();
+      }
+    }
+    return null;
+  });
+}
+
+async function waitForSave(page, predicate) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const save = await savedGame(page);
+    if (save && predicate(save)) return save;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.fail('Expected the game to checkpoint to IndexedDB');
+}
+
+async function loadGame(page, reload = false) {
+  const startup = page.waitForEvent('console', {
+    predicate: message => message.text().includes('Compatibility - Using Device'),
+  });
+  if (reload) await page.reload();
+  else await page.goto(baseURL);
+  await startup;
+}
+
+async function holdSite(page, context, engine) {
+  if (engine === chromium) {
+    const session = await context.newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: 180, y: 305 }],
+    });
+    try {
+      await waitForSave(page, save => save.tutorial === 2);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    } finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+    }
+  } else {
+    // Playwright only exposes a multi-step touch gesture in Chromium.
+    // A held mouse press exercises the same repeat timer in WebKit.
+    await page.mouse.move(180, 305);
+    await page.mouse.down();
+    try {
+      await waitForSave(page, save => save.tutorial === 2);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    } finally {
+      await page.mouse.up();
+    }
+  }
+}
+
+async function checkMobile(engine, device) {
+  const options = engine === chromium ? {
+    executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  } : {};
+  const browser = await engine.launch(options);
+  try {
+    const context = await browser.newContext({
+      ...devices[device], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1,
+    });
+    const page = await context.newPage();
+    const errors = [];
+    let sawWebkitSelfBlit = false;
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (engine === webkit && webkitSelfBlit.test(message.text())) {
+        sawWebkitSelfBlit = true;
+      } else if (message.type() === 'error' || /SCRIPT ERROR:/.test(message.text())) {
+        const source = message.location().url;
+        errors.push(source ? `${message.text()} (${source})` : message.text());
+      }
+    });
+    await loadGame(page);
+    await waitForSave(page, save => save.tutorial === 0);
+    assert.equal(await page.evaluate(() => crossOriginIsolated), false);
+    const image = (await page.screenshot()).toString('base64');
+    const siteIsVisible = await page.evaluate(async encoded => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${encoded}`;
+      await image.decode();
+      const copy = document.createElement('canvas');
+      copy.width = image.naturalWidth;
+      copy.height = image.naturalHeight;
+      const context = copy.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const [r, g, b] = context.getImageData(20, 170, 1, 1).data;
+      return r > 180 && g > 200 && b > 170;
+    }, image);
+    assert.ok(siteIsVisible, 'The canvas should show the light site background');
+    await page.touchscreen.tap(180, 305);
+    await waitForSave(page, save => save.tutorial === 1 && save.work === 1);
+    await holdSite(page, context, engine);
+    await page.touchscreen.tap(331, 495);
+    const purchased = await waitForSave(page, save => save.levels.dig === 1);
+    await loadGame(page, true);
+    await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);
+    await page.touchscreen.tap(180, 305);
+    await waitForSave(page, save => save.levels.dig === 1 && (
+      save.stage > purchased.stage || save.work > purchased.work
+    ));
+    for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(({ width, height }) => {
+        const box = document.querySelector('#canvas').getBoundingClientRect();
+        return Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
+      }, { width, height });
+    }
+    assert.ok(errors.length === 0, `${engine.name()} reported: ${[...new Set(errors)].join(" | ")}`);
+    if (sawWebkitSelfBlit) {
+      console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
+    }
+    console.log(`${engine.name()}: touch, sustained work, purchase, reload and portrait resize passed`);
+  } finally {
+    await browser.close();
+  }
+}
+
+(async () => {
+  if (process.argv.includes('--webkit')) {
+    await checkMobile(webkit, 'iPhone 13');
+  } else {
+    await checkMobile(chromium, 'Pixel 7');
+  }
+})().catch(error => {
+  console.error(error.stack);
+  console.error(error.message);
+  process.exitCode = 1;
+});
