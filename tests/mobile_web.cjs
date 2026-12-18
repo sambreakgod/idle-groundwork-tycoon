@@ -134,7 +134,7 @@ async function checkMobile(engine, device) {
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
     await holdSite(page, context, engine);
-    await page.touchscreen.tap(331, 526);
+    await page.touchscreen.tap(331, 545);
     const purchased = await waitForSave(page, save => save.levels.dig === 1);
     await loadGame(page, true);
     await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);

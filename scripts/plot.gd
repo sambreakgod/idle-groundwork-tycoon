@@ -1,6 +1,7 @@
 extends "res://scripts/site_art.gd"
 
 # Keep the scenery draw list until work changes a section of the plot.
+const MEADOW = preload("res://assets/meadow.webp")
 const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png"), preload("res://assets/lane3.png"), preload("res://assets/lane4.png")]
 const SURFACE = preload("res://assets/ground.png")
 const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb","flagstones"]
@@ -52,6 +53,7 @@ func update_plot(game) -> void:
 func _draw() -> void:
 	if site < 0:
 		return
+	draw_texture(MEADOW,Vector2(0,-95))
 	draw_texture(LANES[site],Vector2(0,-95))
 	for y in range(3,9):
 		for x in range(9):
