@@ -9,6 +9,7 @@ const EXCAVATOR = preload("res://assets/excavator.png")
 const PORTRAITS := {"player":0,"crew":1,"grounder":2,"driver":3,"ganger":4,"manager":5,
 	"labourer":1,"hauler":3,"paver":2,"bricklayer":4}
 var fleet_preview := ""
+var scene_frame := StyleBoxFlat.new()
 var plot := Plot.new()
 
 var game
@@ -26,6 +27,10 @@ func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_process(false)
 		return
+	scene_frame.bg_color = Color.TRANSPARENT
+	scene_frame.border_color = Color("#213b37")
+	scene_frame.set_border_width_all(5)
+	scene_frame.draw_center = false
 	add_child(plot)
 	if not headquarters:
 		plot.update_plot(game)
@@ -135,6 +140,7 @@ func _draw() -> void:
 	else:
 		draw_scene()
 	draw_set_transform(Vector2.ZERO)
+	draw_style_box(scene_frame,Rect2(Vector2.ZERO,size))
 
 func draw_backdrop() -> void:
 	draw_circle(Vector2(833, 185), 64, Color("#f9edc4"), true, -1, true)
@@ -271,7 +277,7 @@ func draw_scene() -> void:
 	draw_effects()
 	var control := "CONTRACT COMPLETE" if game.state.done else "TAP OR HOLD TO WORK"
 	var tag_width := 314
-	draw_style_box(pill(Color("#263b38")), Rect2(500-tag_width/2, 678, tag_width, 43))
+	draw_style_box(pill(Color("#172729e5")), Rect2(500-tag_width/2, 678, tag_width, 43))
 	var font := ThemeDB.fallback_font
 	caption(Vector2(500 - font.get_string_size(control, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x / 2, 706), control, 21, Color("#f5ead0"))
 
@@ -279,6 +285,8 @@ func pill(colour: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = colour
 	box.set_corner_radius_all(20)
+	box.border_color = Color("#f4d39e64")
+	box.set_border_width_all(2)
 	return box
 
 func draw_object(p: Vector2, kind: String, detail: Variant, motion: float) -> void:
@@ -373,7 +381,8 @@ func worker(motion: float, info: Dictionary) -> void:
 		line(boot-Vector2(4,0),boot+Vector2(10,0),INK,9)
 		line(boot-Vector2(3,1),boot+Vector2(8,1),Color("#b47436"),4)
 	var skin := Color("#bf855f") if role in ["grounder","ganger"] else Color("#edb981")
-	oval(Vector2(0,1),23,9,Color("#40493766"))
+	oval(Vector2(18,9),29,10,Color("#243f3a48"))
+	oval(Vector2(1,3),22,7,Color("#243f3a72"))
 	line(Vector2(-7,-19),Vector2(-9+stride,-2),INK,8)
 	line(Vector2(7,-19),Vector2(9-stride,0),INK,8)
 	var portrait := 1 if role=="barrow" else int(PORTRAITS.get(role,1))

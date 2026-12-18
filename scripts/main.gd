@@ -3,13 +3,13 @@ extends Control
 const Game = preload("res://scripts/game.gd")
 const View = preload("res://scripts/site_view.gd")
 const Audio = preload("res://scripts/audio.gd")
-const BG := Color("#151b24")
-const PANEL := Color("#212c38")
-const CARD := Color("#2b3847")
+const BG := Color("#121c23")
+const PANEL := Color("#202e36")
+const CARD := Color("#293d45")
 const INK := Color("#f3f0e5")
 const MUTE := Color("#becdc6")
-const GOLD := Color("#ffcf36")
-const GREEN := Color("#80e99a")
+const GOLD := Color("#ffd16a")
+const GREEN := Color("#9beaab")
 const DARK := Color("#253729")
 const TUTORIAL := [
 	"Tap the site to work. Every action earns pounds.",
@@ -161,7 +161,7 @@ func action(text: String, handler: Callable, accent: bool = false) -> Button:
 	button.custom_minimum_size.y = 82
 	button.add_theme_font_override("font",strong)
 	button.add_theme_font_size_override("font_size",29)
-	button.add_theme_stylebox_override("disabled",round_box(Color("#384548"),17))
+	button.add_theme_stylebox_override("disabled",round_box(Color("#2b3536"),17,Color("#48554e")))
 	button.add_theme_color_override("font_disabled_color",Color("#a5b2ae"))
 	button.add_theme_stylebox_override("focus",round_box(Color.TRANSPARENT,17,GOLD))
 	button.pressed.connect(handler)
@@ -174,7 +174,13 @@ func button_style(button: Button, accent: bool) -> void:
 	for state in ["normal","hover","pressed"]:
 		var amount := 0.1 if state == "hover" else -0.12 if state == "pressed" else 0.0
 		var colour := base.lightened(amount) if amount >= 0 else base.darkened(-amount)
-		button.add_theme_stylebox_override(state,round_box(colour,17))
+		var face := round_box(colour,17,colour.lightened(0.22))
+		face.border_width_bottom = 5
+		if state != "pressed":
+			face.shadow_color = Color("#081513b0")
+			face.shadow_offset = Vector2(0,3)
+			face.shadow_size = 2
+		button.add_theme_stylebox_override(state,face)
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		button.add_theme_color_override(state,DARK if accent else INK)
 
@@ -185,7 +191,7 @@ func box(vertical: bool = true, separation: int = 12) -> BoxContainer:
 
 func panel(parent: Node, colour: Color = PANEL, radius: int = 20) -> PanelContainer:
 	var node := PanelContainer.new()
-	node.add_theme_stylebox_override("panel",round_box(colour,radius))
+	node.add_theme_stylebox_override("panel",round_box(colour,radius,colour.lightened(0.12)))
 	parent.add_child(node)
 	return node
 
@@ -298,7 +304,9 @@ func rebuild() -> void:
 	for i in range(nav.size()):
 		button_style(nav[i],i == tab)
 		if i==tab:
-			nav[i].add_theme_stylebox_override("normal",round_box(GOLD,17))
+			var active := round_box(GOLD,17,Color("#ffe3a6"))
+			active.border_width_bottom = 5
+			nav[i].add_theme_stylebox_override("normal",active)
 	match tab:
 		0: build_site()
 		1: build_company()
@@ -331,8 +339,8 @@ func build_site() -> void:
 	meter.max_value = 1.0
 	meter.step = 0.001
 	meter.custom_minimum_size.y = 18
-	meter.add_theme_stylebox_override("background",round_box(BG,8))
-	meter.add_theme_stylebox_override("fill",round_box(GOLD,8))
+	meter.add_theme_stylebox_override("background",round_box(BG,8,Color("#40524c")))
+	meter.add_theme_stylebox_override("fill",round_box(GOLD,8,Color("#ffedac")))
 	job.add_child(meter)
 	field_view(880)
 	var strip := panel(content,Color("#314442"),14)
