@@ -3,9 +3,12 @@ extends "res://scripts/site_art.gd"
 # Keep the scenery draw list until work changes a section of the plot.
 const MEADOW = preload("res://assets/meadow.webp")
 const LANES = [preload("res://assets/lane0.png"), preload("res://assets/lane1.png"), preload("res://assets/lane2.png"), preload("res://assets/lane3.png"), preload("res://assets/lane4.png")]
+const HOUSES = preload("res://assets/estate-houses.webp")
 const SURFACE = preload("res://assets/ground.png")
 const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb","flagstones"]
 
+var house_index := -1
+var closeup := false
 var target := Vector2.ZERO
 var site := -1
 var before := ""
@@ -13,13 +16,19 @@ var after := ""
 var completed := -1
 var cells: Array[Vector2i] = []
 var sections := {}
+var extension_finished := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	show_behind_parent = true
 
 func update_plot(game) -> void:
-	var stage: Array = game.stage_data()
+	var stages: Array = game.site_data().stages
+	var current: bool = house_index < 0 or house_index == game.state.house
+	var complete: bool = game.state.done or (house_index >= 0 and house_index < game.state.house)
+	var stage: Array = game.stage_data() if current else stages[-1 if complete else 0]
+	var fill := 1.0 if complete else (float(game.state.work) / float(stage[3]) if current else 0.0)
+	extension_finished = stage[2] == "extension_done" and complete
 	if after != stage[2] or site != game.state.site or before != stage[1]:
 		site = game.state.site
 		before = stage[1]
@@ -42,19 +51,24 @@ func update_plot(game) -> void:
 				var cell := Vector2i(x,y)
 				sections[cell] = cells.size()
 				cells.append(cell)
-	var count := floori(float(game.state.work) / float(stage[3]) * cells.size())
+	var count := floori(fill * cells.size())
 	if count == completed:
 		return
 	completed = count
-	var current := cells[mini(count,cells.size()-1)]
-	target = iso(current.x,current.y)+Vector2(0,23)
+	var work_cell := cells[mini(count,cells.size()-1)]
+	target = iso(work_cell.x,work_cell.y)+Vector2(0,23)
 	queue_redraw()
 
 func _draw() -> void:
 	if site < 0:
 		return
-	draw_texture(MEADOW,Vector2(0,-95))
-	draw_texture(LANES[site],Vector2(0,-95))
+	if house_index < 0:
+		draw_texture(MEADOW,Vector2(0,-95))
+		draw_texture(LANES[site],Vector2(0,-95))
+	else:
+		if closeup:
+			draw_closeup_access()
+		draw_house()
 	for y in range(3,9):
 		for x in range(9):
 			var rank: int = sections.get(Vector2i(x,y),cells.size())
@@ -63,6 +77,63 @@ func _draw() -> void:
 			var perimeter_stage := after in ["set_out","footings","concrete_footings","blocks"]
 			var surface := after if rank < completed or (site >= 3 and (not on_plot or (perimeter_stage and adjacent))) else before
 			terrain(x,y,surface)
+	if house_index >= 0 and extension_finished and not closeup:
+		draw_finished_extension()
+
+func draw_closeup_access() -> void:
+	# A paved access track continues out through the bottom of the portrait view.
+	var edge := Color("#675d50")
+	var paving := Color("#d5c7ad")
+	var start := Vector2(521,613)
+	var gate := Vector2(678,705)
+	var exit := Vector2(1020,895)
+	line(start,gate,edge,60)
+	line(gate,exit,edge,60)
+	line(start,gate,paving,51)
+	line(gate,exit,paving,51)
+	for n in range(14):
+		var p := start.lerp(exit,n/14.0)
+		line(p+Vector2(-10,17),p+Vector2(11,-17),Color("#b4a68e"),2.5)
+
+func draw_house() -> void:
+	# Lead paths and garden boundaries are aligned with the terrain diamonds.
+	var door := Vector2(500,388)
+	oval(door+Vector2(25,0),233,51,Color("#233e275b"))
+	for n in range(5):
+		var p := door+Vector2(-22*n,12*n)
+		diamond(p,31,17,Color("#ded3b9") if n%2 == 0 else Color("#c3ad8e"))
+	# The planted side boundary also gives each garden a readable silhouette.
+	for n in range(12):
+		var p := Vector2(225+31*n,213-17*n)
+		oval(p+Vector2(8,6),25,13,Color("#1c402f69"))
+		oval(p,21,16,Color("#49763d"))
+		oval(p+Vector2(-4,-5),15,8,Color("#84a95a"))
+		if n%3 == house_index%3:
+			oval(p+Vector2(-4,-9),6,5,Color("#f6af85"))
+	# Garden gates, posts and planters pick up the same sun as the trees.
+	var entry := Vector2(711,481) if house_index%2 == 0 else Vector2(284,473)
+	for n in range(6):
+		var p := entry + Vector2(17*n,(-1 if house_index%2 == 0 else 1)*n*9)
+		oval(p+Vector2(5,6),9,4,Color("#263a2c60"))
+		line(p,p+Vector2(0,-27),Color("#66442c"),7)
+		line(p+Vector2(-1,-3),p+Vector2(-1,-24),Color("#cd9b5e"),3)
+		if n < 5:
+			var q := p+Vector2(17,-9 if house_index%2 == 0 else 9)
+			for height in [8,20]:
+				line(p-Vector2(0,height),q-Vector2(0,height),Color("#bd8c59"),4)
+	for n in range(4):
+		var p := door+Vector2(108+n*23,15+n*13)
+		oval(p+Vector2(6,0),17,8,Color("#27422953"))
+		oval(p,14,9,Color("#a65b39"))
+		oval(p-Vector2(0,5),12,8,Color("#436e43"))
+		oval(p-Vector2(4,10),7,6,Color("#f2ac9f") if house_index%2 == 0 else Color("#dedba3"))
+	var variant := (house_index + site) % 6
+	draw_texture_rect_region(HOUSES,Rect2(260,-44,480,461),Rect2(variant%3*500,variant/3*480,500,480))
+func draw_finished_extension() -> void:
+	for bay in range(7):
+		draw_set_transform(iso(bay+1,5.8))
+		extension_bay(bay)
+	draw_set_transform(Vector2.ZERO)
 
 func terrain(x: int, y: int, kind: String) -> void:
 	if kind in PATIO or kind in EXTENSION:

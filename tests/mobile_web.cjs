@@ -8,8 +8,8 @@ const webkitSelfBlit = /^WebGL: INVALID_OPERATION: glBlitFramebuffer: Read and w
 
 const baseURL = process.env.GROUNDWORKS_WEB_URL ?? 'http://127.0.0.1:4173/idle-groundwork-tycoon/';
 
-async function savedGame(page) {
-  return page.evaluate(async () => {
+async function savedGame(page, overrides = null) {
+  return page.evaluate(async overrides => {
     for (const { name } of await indexedDB.databases()) {
       const database = await new Promise((resolve, reject) => {
         const request = indexedDB.open(name);
@@ -18,25 +18,35 @@ async function savedGame(page) {
       });
       try {
         if (!database.objectStoreNames.contains('FILE_DATA')) continue;
-        const entries = await new Promise((resolve, reject) => {
-          const request = database.transaction('FILE_DATA').objectStore('FILE_DATA').openCursor();
+        const tx = database.transaction('FILE_DATA', overrides ? 'readwrite' : 'readonly');
+        let save = null;
+        await new Promise((resolve, reject) => {
+          const request = tx.objectStore('FILE_DATA').openCursor();
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
           request.onsuccess = () => {
             const entry = request.result;
-            if (!entry || String(entry.key).endsWith('/groundworks.json')) {
-              resolve(entry?.value?.contents);
-            } else {
+            if (!entry) return;
+            if (!String(entry.key).endsWith('/groundworks.json')) {
               entry.continue();
+              return;
+            }
+            save = JSON.parse(new TextDecoder().decode(entry.value.contents));
+            if (overrides) {
+              Object.assign(save, overrides);
+              const contents = new TextEncoder().encode(JSON.stringify(save));
+              entry.update({ ...entry.value, contents });
             }
           };
-          request.onerror = () => reject(request.error);
         });
-        if (entries) return JSON.parse(new TextDecoder().decode(entries));
+        if (save) return save;
       } finally {
         database.close();
       }
     }
     return null;
-  });
+  }, overrides);
 }
 
 async function waitForSave(page, predicate, attempts = 220) {
@@ -64,7 +74,7 @@ async function holdSite(page, context, engine) {
       type: 'touchStart', touchPoints: [{ x: 180, y: 305 }],
     });
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23 && save.work >= 1);
 
     } finally {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -76,7 +86,7 @@ async function holdSite(page, context, engine) {
     await page.mouse.move(180, 305);
     await page.mouse.down();
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23 && save.work >= 1);
 
     } finally {
       await page.mouse.up();
@@ -119,7 +129,7 @@ async function checkMobile(engine, device) {
       copy.height = image.naturalHeight;
       const context = copy.getContext('2d');
       context.drawImage(image, 0, 0);
-      // Sample the garden, avoiding the HUD and the browser splash.
+      // Sample the top half of the estate below the HUD.
       const pixels = context.getImageData(15, 150, 360, 255).data;
       let lawn = 0;
       let brick = 0;
@@ -128,14 +138,36 @@ async function checkMobile(engine, device) {
         if (g > 115 && g > r * 1.12 && g > b * 1.3) lawn++;
         if (r > 140 && r > g * 1.25 && g > b) brick++;
       }
-      return lawn > 3000 && brick > 300;
+      // Each lot should contain a roof and building, including the houses in
+      // the cached layer. Sample away from the street and the numbered tags.
+      const roofs = [[88,220],[288,277],[90,378],[288,431],[84,536],[288,594]];
+      const allHousesVisible = roofs.every(([x,y]) => {
+        const pixels = context.getImageData(x-25,y-20,50,40).data;
+        let building = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const [r,g,b] = pixels.subarray(i,i+3);
+          if (g < 135 && b > g*0.7 && (r >= g*1.15 || b > r*0.68)) building++;
+        }
+        return building > 150;
+      });
+      return lawn > 3000 && brick > 300 && allHousesVisible;
     }, image);
-    assert.ok(siteIsVisible, 'Garden and brick house should both render');
+    assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
+    // The headless suite checks the full pacing curve. Seed a near-affordable
+    // balance in this isolated browser context to exercise the real hold and
+    // purchase paths without making the browser test grind for two minutes.
+    const seedPage = new URL('/__groundworks_test__', baseURL).href;
+    await page.route(seedPage, route => route.fulfill({ contentType: 'text/html', body: '' }));
+    await page.goto(seedPage);
+    assert.equal((await savedGame(page, { balance: 22.3 })).balance, 22.3);
+    await loadGame(page);
     await holdSite(page, context, engine);
-    await page.touchscreen.tap(331, 545);
-    const purchased = await waitForSave(page, save => save.levels.dig === 1);
+    await page.touchscreen.tap(118, 817); // Upgrades tab
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.touchscreen.tap(329, 191); // Buy the shovel
+    const purchased = await waitForSave(page, save => save.levels.dig === 1 && save.house === 0);
     await loadGame(page, true);
     await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);
     await page.touchscreen.tap(180, 305);

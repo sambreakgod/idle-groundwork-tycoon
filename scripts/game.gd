@@ -70,7 +70,12 @@ func advance(work: float, by_hand: bool, pay_per_work: float) -> void:
 			state.tutorial = 6
 		if state.done:
 			event_state.clear()
-		feedback.emit("contract" if state.done else "stage", result.pay)
+		if state.done:
+			feedback.emit("contract", result.pay)
+		elif result.house:
+			feedback.emit("house", result.pay)
+		else:
+			feedback.emit("stage", result.pay)
 		checkpoint.emit()
 		if state.done:
 			structure_changed.emit()
@@ -153,6 +158,7 @@ func start_next() -> bool:
 	state.hires = 0
 	state.employed = 0
 	state.site += 1
+	state.house = 0
 	state.stage = 0
 	state.work = 0.0
 	state.done = false
