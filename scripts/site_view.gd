@@ -4,6 +4,7 @@ signal worked(held: bool)
 
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
 const Estate = preload("res://scripts/estate.gd")
+const MAP_MARGIN := Vector2(32, 200)
 const ESTATE_MEADOW = preload("res://assets/estate-meadow.webp")
 const Plot = preload("res://scripts/plot.gd")
 const YARD = preload("res://assets/yard.png")
@@ -15,7 +16,9 @@ var fleet_preview := ""
 var scene_frame := StyleBoxFlat.new()
 var plot: Control
 var closeup := false
-var estate: Control
+var estate_cache: SubViewport
+var estate_layer: TextureRect
+var active_lot: Control
 var lots: Array[Control] = []
 var detail: Control
 var active_house := -1
@@ -48,13 +51,32 @@ func _ready() -> void:
 		grass.show_behind_parent = true
 		add_child(grass)
 		grass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		estate = Estate.new()
-		add_child(estate)
+		# Render streets and inactive lots once per sign-off. Only the active
+		# garden and crew need to be drawn every frame on a mobile browser.
+		estate_cache = SubViewport.new()
+		estate_cache.size = Vector2i(Estate.SIZE + MAP_MARGIN * 2.0)
+		estate_cache.transparent_bg = true
+		estate_cache.disable_3d = true
+		estate_cache.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(estate_cache)
+		var street := Estate.new()
+		street.position = MAP_MARGIN
+		estate_cache.add_child(street)
+		estate_layer = TextureRect.new()
+		estate_layer.texture = estate_cache.get_texture()
+		estate_layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		estate_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		estate_layer.show_behind_parent = true
+		add_child(estate_layer)
 		for index in range(game.contract.HOUSES):
 			var lot := Plot.new()
 			lot.house_index = index
-			add_child(lot)
+			lot.position = MAP_MARGIN + lot_layout(index)
+			lot.scale = Vector2.ONE * Estate.LOT_SCALE
+			estate_cache.add_child(lot)
 			lots.append(lot)
+		active_lot = Plot.new()
+		add_child(active_lot)
 		detail = Plot.new()
 		detail.closeup = true
 		add_child(detail)
@@ -74,16 +96,20 @@ func set_closeup(enabled: bool) -> void:
 
 func refresh_lots(force: bool = false) -> void:
 	var changed: bool = active_house != game.state.house
-	plot = detail if closeup else lots[game.state.house]
+	plot = detail if closeup else active_lot
 	if changed or force:
-		estate.visible = not closeup
+		estate_layer.visible = not closeup
+		active_lot.visible = not closeup and not game.state.done
 		detail.visible = closeup
-		for lot in lots:
-			lot.visible = not closeup
-			if not closeup and lot != plot:
-				lot.update_plot(game)
-		detail.house_index = game.state.house
-		detail.queue_redraw()
+		if not closeup:
+			for lot in lots:
+				lot.visible = game.state.done or lot.house_index != game.state.house
+				if lot.visible:
+					lot.update_plot(game)
+			estate_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+		plot.house_index = game.state.house
+		plot.queue_redraw()
+		position_plot()
 	plot.update_plot(game)
 	if changed:
 		active_house = game.state.house
@@ -96,21 +122,20 @@ func estate_scale() -> float:
 func estate_origin() -> Vector2:
 	return (size - Estate.SIZE * estate_scale()) * 0.5
 
-func lot_origin(index: int) -> Vector2:
+func lot_layout(index: int) -> Vector2:
 	var centre: Vector2 = Estate.LOTS[index]
-	return estate_origin() + (centre - Vector2(500,410) * Estate.LOT_SCALE) * estate_scale()
+	return centre - Vector2(500,410) * Estate.LOT_SCALE
+
+func lot_origin(index: int) -> Vector2:
+	return estate_origin() + lot_layout(index) * estate_scale()
 
 func position_plot() -> void:
-	estate.position = estate_origin()
-	estate.scale = Vector2.ONE * estate_scale()
-	if closeup:
-		detail.position = art_offset()
-		detail.scale = Vector2.ONE * art_scale()
-	else:
-		for index in range(lots.size()):
-			lots[index].position = lot_origin(index)
-			lots[index].scale = Vector2.ONE * art_scale()
-
+	if plot == null:
+		return
+	estate_layer.position = estate_origin() - MAP_MARGIN * estate_scale()
+	estate_layer.size = (Estate.SIZE + MAP_MARGIN * 2.0) * estate_scale()
+	plot.position = art_offset()
+	plot.scale = Vector2.ONE * art_scale()
 
 func cancel_hold() -> void:
 	pointer = -2

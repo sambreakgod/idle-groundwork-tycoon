@@ -14,8 +14,8 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var route := PackedVector2Array()
-	for n in range(75):
-		var y := n * 24.0 - 145.0
+	for n in range(79):
+		var y := n * 24.0 - 200.0
 		route.append(Vector2(497 + 26*sin(y*0.0037), y))
 	draw_polyline(route, Color("#263d354f"), 161, true)
 	draw_polyline(route, Color("#c4b59b"), 144, true)

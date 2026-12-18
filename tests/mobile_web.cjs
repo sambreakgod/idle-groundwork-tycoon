@@ -8,8 +8,8 @@ const webkitSelfBlit = /^WebGL: INVALID_OPERATION: glBlitFramebuffer: Read and w
 
 const baseURL = process.env.GROUNDWORKS_WEB_URL ?? 'http://127.0.0.1:4173/idle-groundwork-tycoon/';
 
-async function savedGame(page) {
-  return page.evaluate(async () => {
+async function savedGame(page, overrides = null) {
+  return page.evaluate(async overrides => {
     for (const { name } of await indexedDB.databases()) {
       const database = await new Promise((resolve, reject) => {
         const request = indexedDB.open(name);
@@ -18,25 +18,35 @@ async function savedGame(page) {
       });
       try {
         if (!database.objectStoreNames.contains('FILE_DATA')) continue;
-        const entries = await new Promise((resolve, reject) => {
-          const request = database.transaction('FILE_DATA').objectStore('FILE_DATA').openCursor();
+        const tx = database.transaction('FILE_DATA', overrides ? 'readwrite' : 'readonly');
+        let save = null;
+        await new Promise((resolve, reject) => {
+          const request = tx.objectStore('FILE_DATA').openCursor();
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
           request.onsuccess = () => {
             const entry = request.result;
-            if (!entry || String(entry.key).endsWith('/groundworks.json')) {
-              resolve(entry?.value?.contents);
-            } else {
+            if (!entry) return;
+            if (!String(entry.key).endsWith('/groundworks.json')) {
               entry.continue();
+              return;
+            }
+            save = JSON.parse(new TextDecoder().decode(entry.value.contents));
+            if (overrides) {
+              Object.assign(save, overrides);
+              const contents = new TextEncoder().encode(JSON.stringify(save));
+              entry.update({ ...entry.value, contents });
             }
           };
-          request.onerror = () => reject(request.error);
         });
-        if (entries) return JSON.parse(new TextDecoder().decode(entries));
+        if (save) return save;
       } finally {
         database.close();
       }
     }
     return null;
-  });
+  }, overrides);
 }
 
 async function waitForSave(page, predicate, attempts = 220) {
@@ -64,7 +74,7 @@ async function holdSite(page, context, engine) {
       type: 'touchStart', touchPoints: [{ x: 180, y: 305 }],
     });
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23 && save.work >= 1);
 
     } finally {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -76,7 +86,7 @@ async function holdSite(page, context, engine) {
     await page.mouse.move(180, 305);
     await page.mouse.down();
     try {
-      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23, 660);
+      await waitForSave(page, save => save.tutorial === 2 && save.balance >= 23 && save.work >= 1);
 
     } finally {
       await page.mouse.up();
@@ -133,8 +143,17 @@ async function checkMobile(engine, device) {
     assert.ok(siteIsVisible, 'Estate lawns and brick houses should render');
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
+    // The headless suite checks the full pacing curve. Seed a near-affordable
+    // balance in this isolated browser context to exercise the real hold and
+    // purchase paths without making the browser test grind for two minutes.
+    const seedPage = new URL('/__groundworks_test__', baseURL).href;
+    await page.route(seedPage, route => route.fulfill({ contentType: 'text/html', body: '' }));
+    await page.goto(seedPage);
+    assert.equal((await savedGame(page, { balance: 22.3 })).balance, 22.3);
+    await loadGame(page);
     await holdSite(page, context, engine);
     await page.touchscreen.tap(118, 817); // Upgrades tab
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.touchscreen.tap(329, 191); // Buy the shovel
     const purchased = await waitForSave(page, save => save.levels.dig === 1 && save.house === 0);
     await loadGame(page, true);
