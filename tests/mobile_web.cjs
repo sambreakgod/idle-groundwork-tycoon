@@ -138,9 +138,21 @@ async function checkMobile(engine, device) {
         if (g > 115 && g > r * 1.12 && g > b * 1.3) lawn++;
         if (r > 140 && r > g * 1.25 && g > b) brick++;
       }
-      return lawn > 3000 && brick > 300;
+      // Each lot should contain a roof and building, including the houses in
+      // the cached layer. Sample away from the street and the numbered tags.
+      const roofs = [[88,220],[288,277],[90,378],[288,431],[84,536],[288,594]];
+      const allHousesVisible = roofs.every(([x,y]) => {
+        const pixels = context.getImageData(x-25,y-20,50,40).data;
+        let building = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const [r,g,b] = pixels.subarray(i,i+3);
+          if (g < 135 && b > g*0.7 && (r >= g*1.15 || b > r*0.68)) building++;
+        }
+        return building > 150;
+      });
+      return lawn > 3000 && brick > 300 && allHousesVisible;
     }, image);
-    assert.ok(siteIsVisible, 'Estate lawns and brick houses should render');
+    assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
     // The headless suite checks the full pacing curve. Seed a near-affordable
