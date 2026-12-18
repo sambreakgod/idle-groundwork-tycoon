@@ -3,6 +3,8 @@ extends "res://scripts/site_art.gd"
 signal worked(held: bool)
 
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
+const Estate = preload("res://scripts/estate.gd")
+const ESTATE_MEADOW = preload("res://assets/estate-meadow.webp")
 const Plot = preload("res://scripts/plot.gd")
 const YARD = preload("res://assets/yard.png")
 const CREW = preload("res://assets/crew.png")
@@ -11,7 +13,12 @@ const PORTRAITS := {"player":0,"crew":1,"grounder":2,"driver":3,"ganger":4,"mana
 	"labourer":1,"hauler":3,"paver":2,"bricklayer":4}
 var fleet_preview := ""
 var scene_frame := StyleBoxFlat.new()
-var plot := Plot.new()
+var plot: Control
+var closeup := false
+var estate: Control
+var lots: Array[Control] = []
+var detail: Control
+var active_house := -1
 
 var game
 var headquarters := false
@@ -32,18 +39,78 @@ func _ready() -> void:
 	scene_frame.border_color = Color("#213b37")
 	scene_frame.set_border_width_all(5)
 	scene_frame.draw_center = false
-	add_child(plot)
 	if not headquarters:
-		plot.update_plot(game)
-		player = plot.target
+		var grass := TextureRect.new()
+		grass.texture = ESTATE_MEADOW
+		grass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		grass.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		grass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grass.show_behind_parent = true
+		add_child(grass)
+		grass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		estate = Estate.new()
+		add_child(estate)
+		for index in range(game.contract.HOUSES):
+			var lot := Plot.new()
+			lot.house_index = index
+			add_child(lot)
+			lots.append(lot)
+		detail = Plot.new()
+		detail.closeup = true
+		add_child(detail)
 		resized.connect(position_plot)
+		refresh_lots()
 		position_plot()
 	mouse_exited.connect(cancel_hold)
 	visibility_changed.connect(cancel_hold)
 
+func set_closeup(enabled: bool) -> void:
+	closeup = enabled
+	cancel_hold()
+	effects.clear()
+	refresh_lots(true)
+	position_plot()
+	queue_redraw()
+
+func refresh_lots(force: bool = false) -> void:
+	var changed: bool = active_house != game.state.house
+	plot = detail if closeup else lots[game.state.house]
+	if changed or force:
+		estate.visible = not closeup
+		detail.visible = closeup
+		for lot in lots:
+			lot.visible = not closeup
+			if not closeup and lot != plot:
+				lot.update_plot(game)
+		detail.house_index = game.state.house
+		detail.queue_redraw()
+	plot.update_plot(game)
+	if changed:
+		active_house = game.state.house
+		player = plot.target
+
+
+func estate_scale() -> float:
+	return minf(size.x / Estate.SIZE.x, size.y / Estate.SIZE.y)
+
+func estate_origin() -> Vector2:
+	return (size - Estate.SIZE * estate_scale()) * 0.5
+
+func lot_origin(index: int) -> Vector2:
+	var centre: Vector2 = Estate.LOTS[index]
+	return estate_origin() + (centre - Vector2(500,410) * Estate.LOT_SCALE) * estate_scale()
+
 func position_plot() -> void:
-	plot.position = art_offset()
-	plot.scale = Vector2.ONE * art_scale()
+	estate.position = estate_origin()
+	estate.scale = Vector2.ONE * estate_scale()
+	if closeup:
+		detail.position = art_offset()
+		detail.scale = Vector2.ONE * art_scale()
+	else:
+		for index in range(lots.size()):
+			lots[index].position = lot_origin(index)
+			lots[index].scale = Vector2.ONE * art_scale()
+
 
 func cancel_hold() -> void:
 	pointer = -2
@@ -61,8 +128,10 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	if down and pointer == -2:
+		if art_scale() <= 0.0:
+			return
 		last_point = (event.position - art_offset()) / art_scale()
-		if not game.event_state.id.is_empty() and last_point.distance_to(event_position()) < 45:
+		if not game.event_state.id.is_empty() and last_point.distance_to(event_position()) < (45 if closeup else 68):
 			game.event_state.tap(game)
 		else:
 			pointer = id
@@ -85,10 +154,12 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	if not headquarters:
-		plot.update_plot(game)
+		refresh_lots()
 		player = plot.target if game.state.reduced_motion else player.move_toward(plot.target,delta*140)
-		position_plot()
+	var was_shaking := impact > 0.0
 	impact = maxf(0,impact-delta*4)
+	if not headquarters and closeup and was_shaking:
+		position_plot()
 	if pointer != -2:
 		if game.state.done or headquarters:
 			cancel_hold()
@@ -117,12 +188,16 @@ func feedback(kind: String, amount: float) -> void:
 	effects.append({"kind": kind, "amount": amount, "p": position, "age": 0.0})
 
 func art_scale() -> float:
+	if not headquarters and not closeup:
+		return estate_scale() * Estate.LOT_SCALE
 	return minf(size.x / 1000.0, size.y / (740.0 if headquarters else 850.0))
 
 func art_offset() -> Vector2:
 	if headquarters:
 		return (size - Vector2(1000,740)*art_scale())*0.5
-	return Vector2((size.x-1000*art_scale())*0.5,95*art_scale()+impact*4*sin(time*70))
+	if not closeup:
+		return lot_origin(game.state.house)
+	return (size - Vector2(1000,850)*art_scale())*0.5 + Vector2(0,95*art_scale()+impact*4*sin(time*70))
 
 func _draw() -> void:
 	if not fleet_preview.is_empty():
@@ -137,8 +212,14 @@ func _draw() -> void:
 	if headquarters:
 		draw_hq()
 	else:
-		draw_scene()
-	butterflies()
+		if not game.state.done or closeup:
+			draw_scene()
+		else:
+			draw_effects()
+		if not closeup:
+			draw_lot_markers()
+	if headquarters or closeup:
+		butterflies()
 	draw_set_transform(Vector2.ZERO)
 	draw_style_box(scene_frame,Rect2(Vector2.ZERO,size))
 
@@ -179,7 +260,7 @@ func draw_scene() -> void:
 	var loading: bool = activity in ["","excavate","clear","aggregate"]
 	var pouring: bool = activity == "concrete"
 	var cycle := fposmod(motion,7.0)
-	if stage[2] == "extension_done":
+	if stage[2] == "extension_done" and (closeup or not game.state.done):
 		for bay in range(floori(fraction*7)):
 			objects.append([iso(bay+1, 5.8),"extension",bay])
 	for role: String in game.production.CREW_POWER:
@@ -231,11 +312,11 @@ func draw_scene() -> void:
 		objects.append([iso(3.3,3.4)+Vector2(cos(motion)*24,0),"vehicle",["handler",true]])
 	if game.level("mixer") > 0:
 		var mixing := activity in ["concrete","brick"]
-		var mixer_pos := plot.target + Vector2(-55,-10) if mixing else iso(2.3,3.0)
+		var mixer_pos: Vector2 = plot.target + Vector2(-55,-10) if mixing else iso(2.3,3.0)
 		objects.append([mixer_pos,"vehicle",["mixer",mixing]])
 	if game.level("saw") > 0:
 		var cutting := activity == "pave"
-		var saw_pos := plot.target+Vector2(-61,15) if cutting else iso(2.1,3.7)
+		var saw_pos: Vector2 = plot.target+Vector2(-61,15) if cutting else iso(2.1,3.7)
 		objects.append([saw_pos,"vehicle",["saw",cutting]])
 	if pouring:
 		# A supplier handles the pour even if the player has no owned mixer.
@@ -248,11 +329,30 @@ func draw_scene() -> void:
 	if not game.event_state.id.is_empty():
 		draw_event(motion)
 	draw_effects()
-	var control := "CONTRACT COMPLETE" if game.state.done else "TAP OR HOLD TO WORK"
-	var tag_width := 314
-	draw_style_box(pill(Color("#172729e5")), Rect2(500-tag_width/2, 678, tag_width, 43))
-	var font := ThemeDB.fallback_font
-	caption(Vector2(500 - font.get_string_size(control, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x / 2, 706), control, 21, Color("#f5ead0"))
+	if closeup:
+		var control := "CONTRACT COMPLETE" if game.state.done else "TAP OR HOLD TO WORK"
+		var tag_width := 314
+		draw_style_box(pill(Color("#172729e5")), Rect2(500-tag_width/2, 678, tag_width, 43))
+		var font := ThemeDB.fallback_font
+		caption(Vector2(500 - font.get_string_size(control,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x / 2,706),control,21,Color("#f5ead0"))
+
+func draw_lot_markers() -> void:
+	draw_set_transform(estate_origin(),0,Vector2.ONE*estate_scale())
+	for index in range(Estate.LOTS.size()):
+		var centre: Vector2 = Estate.LOTS[index]
+		var p := centre + Vector2(-8,137)
+		var complete: bool = game.state.done or index < game.state.house
+		var active: bool = not game.state.done and index == game.state.house
+		var fill := Color("#18382cf0")
+		if complete:
+			fill = Color("#217053")
+		elif active:
+			fill = GOLD
+		var text := "✓  HOUSE %d" % (index+1) if complete else "HOUSE %d" % (index+1)
+		var font := ThemeDB.fallback_font
+		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,27).x
+		draw_style_box(pill(fill),Rect2(p.x-width/2-19,p.y-24,width+38,47))
+		caption(p+Vector2(-width/2,9),text,27,INK if active else Color.WHITE)
 
 func pill(colour: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()

@@ -11,11 +11,13 @@ const MUTE := Color("#c0d6ec")
 const GOLD := Color("#ffc44c")
 const GREEN := Color("#71e49d")
 const DARK := Color("#132840")
+enum Tab { SITE, UPGRADES, COMPANY, MACHINERY, CONTRACTS }
+
 const TUTORIAL := [
 	"Tap the site to work. Every action earns pounds.",
 	"Hold anywhere on the site to keep working.",
-	"Buy Sharp shovel to do more work with each tap.",
-	"Hire Alfie to earn money while you take a breather.",
+	"Open Upgrades and buy Sharp shovel.",
+	"Hire Alfie in Upgrades to earn while you take a breather.",
 	"Watch Alfie earn your first automatic income.",
 	"Finish a stage. Your crew keeps working as you tap."
 ]
@@ -44,7 +46,8 @@ var audio: Node
 var view: Control
 var root: VBoxContainer
 var content: VBoxContainer
-var tab := 0
+var tab := Tab.SITE
+var closeup := false
 var bulk := 1
 var balance: Label
 var rate: Label
@@ -52,6 +55,7 @@ var title: Label
 var stage: Label
 var meter: ProgressBar
 var hint: Label
+var contract_status: Label
 var celebration := 0.0
 var target_progress := 0.0
 var report_pending := false
@@ -275,12 +279,13 @@ func build_shell() -> void:
 	root.add_child(content)
 	var bottom := box(false,9)
 	root.add_child(bottom)
-	for i in range(4):
-		var item := action(["Site","Company","Machinery","Contracts"][i], switch_tab.bind(i),i == 0)
+	for i in range(5):
+		var item := action(["Site","Upgrades","Company","Machinery","Contracts"][i],switch_tab.bind(i),i == Tab.SITE)
 		item.custom_minimum_size.y = 156
 		item.set_meta("navigation",true)
-		item.add_theme_font_size_override("font_size",30)
-		var art := illustration(i,92)
+		item.add_theme_font_size_override("font_size",26)
+		item.add_theme_constant_override("outline_size",0)
+		var art := illustration([0,5,1,2,3][i],92)
 		item.add_child(art)
 		art.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		art.offset_left = -46
@@ -310,7 +315,7 @@ func switch_tab(index: int) -> void:
 
 func queue_rebuild() -> void:
 	var previous_effects: Array[Dictionary] = []
-	if is_instance_valid(view) and tab == 0 and game.state.done:
+	if is_instance_valid(view) and tab == Tab.SITE and game.state.done:
 		previous_effects = view.effects.duplicate()
 	call_deferred("rebuild_with_effects",previous_effects)
 
@@ -335,15 +340,17 @@ func rebuild() -> void:
 	stage = null
 	meter = null
 	hint = null
+	contract_status = null
 	hq_buy = null
 	hq_cost = null
 	for i in range(nav.size()):
 		button_style(nav[i],i == tab)
 	match tab:
-		0: build_site()
-		1: build_company()
-		2: build_machinery()
-		3: build_contracts()
+		Tab.SITE: build_site()
+		Tab.UPGRADES: build_upgrades()
+		Tab.COMPANY: build_company()
+		Tab.MACHINERY: build_machinery()
+		Tab.CONTRACTS: build_contracts()
 	update_display()
 	if not game.state.reduced_motion:
 		content.modulate.a = 0.55
@@ -363,13 +370,18 @@ func build_site() -> void:
 	panel(content,Color("#203f65"),26).add_child(job)
 	var heading := box(false,15)
 	job.add_child(heading)
-	title = label("",46,INK,true)
+	title = label("",43,INK,true)
+	title.clip_text = true
 	expand(title)
 	heading.add_child(title)
-	var job_tag := label("JOB %02d" % (game.state.site+1),28,DARK,true)
-	job_tag.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
-	panel(heading,GOLD,16).add_child(job_tag)
-	stage = label("",32,MUTE)
+	var camera := action("Estate" if closeup else "Close-up", func() -> void:
+		closeup = not closeup
+		view.set_closeup(closeup))
+	camera.custom_minimum_size = Vector2(185,84)
+	camera.pressed.connect(func() -> void: camera.text = "Estate" if closeup else "Close-up")
+	heading.add_child(camera)
+	stage = label("",29,MUTE)
+	stage.clip_text = true
 	job.add_child(stage)
 	meter = ProgressBar.new()
 	meter.show_percentage = false
@@ -379,32 +391,50 @@ func build_site() -> void:
 	meter.add_theme_stylebox_override("background",round_box(BG,8,Color("#40524c")))
 	meter.add_theme_stylebox_override("fill",round_box(GOLD,8,Color("#ffedac")))
 	job.add_child(meter)
-	field_view(880)
-	var guidance := box(false,15)
-	panel(content,Color("#214b76"),24).add_child(guidance)
-	var foreman := illustration(4,100)
-	guidance.add_child(foreman)
-	hint = label("",32,INK,true)
+	field_view(650)
+	expand(view,true)
+	view.set_closeup(closeup)
+	var prompt := PanelContainer.new()
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.add_theme_stylebox_override("panel",round_box(Color("#112740e8"),22,Color("#577b9b")))
+	view.add_child(prompt)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	prompt.offset_left = 13
+	prompt.offset_right = -13
+	prompt.offset_top = -97
+	prompt.offset_bottom = -11
+	var guidance := box(false,9)
+	guidance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.add_child(guidance)
+	guidance.add_child(illustration(4,63))
+	hint = label("",27,INK,true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	expand(hint)
 	guidance.add_child(hint)
-	if not game.state.reduced_motion:
-		foreman.pivot_offset = Vector2(50,96)
-		var nod := foreman.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-		nod.tween_property(foreman,"rotation",0.055,1.4)
-		nod.tween_property(foreman,"rotation",-0.035,1.6)
 	if game.state.done:
 		next_button(content)
+
+func build_upgrades() -> void:
+	section(content,"Upgrades","Tools, crew and site improvements")
 	var switches := box(false,9)
 	content.add_child(switches)
-	var name_label := label("Upgrades",40,GOLD,true)
-	expand(name_label)
-	switches.add_child(name_label)
+	var quantity := label("BUY QUANTITY",27,GOLD,true)
+	quantity.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	expand(quantity)
+	switches.add_child(quantity)
 	add_bulk(switches)
 	var list := scroll_list(content)
+	list.add_child(label("Tools and crew",32,GOLD,true))
 	for item: Dictionary in game.catalog.upgrades:
-		if item.scope in ["site","crew"] or (item.id=="barrow" and game.state.site==0):
+		if item.id in ["dig","crew"]:
 			add_upgrade(list,item)
+	for group: Array in [["On this estate",["site"]],["Company investments",["company","crew"]],["Equipment",["machine"]]]:
+		list.add_child(label(group[0],32,GOLD,true))
+		for item: Dictionary in game.catalog.upgrades:
+			if item.scope in group[1] and item.id not in ["dig","crew"]:
+				add_upgrade(list,item,true)
 
 func add_bulk(parent: BoxContainer) -> void:
 	for amount: int in [1,10,100,0]:
@@ -429,6 +459,12 @@ func scroll_list(parent: Node) -> VBoxContainer:
 	expand(list)
 	scroll.add_child(list)
 	return list
+
+func meter_style(colour: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = colour
+	style.set_corner_radius_all(4)
+	return style
 
 func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false) -> void:
 	if game.state.site < item.get("site",0) and not show_locked:
@@ -458,13 +494,30 @@ func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false
 	var line := label(item.name,36,INK,true)
 	line.clip_text = true
 	names.add_child(line)
+	var details: Label
+	if tab == Tab.UPGRADES:
+		details = label("",23,GOLD,true)
+		names.add_child(details)
 	var perk := label(item.perk,28,MUTE)
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(perk)
 	var buy := action("",buy_item.bind(item),true)
-	buy.custom_minimum_size = Vector2(235,108)
+	buy.custom_minimum_size = Vector2(252,108)
 	row.add_child(buy)
-	prices.append({"item":item,"name":line,"button":buy})
+	var entry := {"item":item,"name":line,"button":buy}
+	if tab == Tab.UPGRADES:
+		var funds := ProgressBar.new()
+		funds.max_value = 1.0
+		funds.show_percentage = false
+		funds.custom_minimum_size.y = 9
+		funds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		funds.add_theme_stylebox_override("background",meter_style(BG))
+		funds.add_theme_stylebox_override("fill",meter_style(GREEN))
+		names.add_child(funds)
+		entry["funds"] = funds
+		entry["level"] = details
+		card.custom_minimum_size.y = 161
+	prices.append(entry)
 
 func buy_item(item: Dictionary) -> void:
 	if game.buy(item,bulk) and not game.state.reduced_motion:
@@ -576,7 +629,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	prices.append({"item":item,"name":machine_name,"button":buy,"fleet_status":status,"operator":operator})
 
 func build_contracts() -> void:
-	section(content,"Contracts","Finish each job to unlock the next")
+	section(content,"Contracts","Sign off all six houses to unlock the next estate")
 	if game.state.done:
 		next_button(content)
 	var list := scroll_list(content)
@@ -615,10 +668,13 @@ func build_contracts() -> void:
 				if index < game.state.site or (index == game.state.site and game.state.done):
 					status = "COMPLETE"
 				elif index == game.state.site:
-					status = "IN PROGRESS"
+					status = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
 				elif index == game.state.site + 1 and game.state.done:
 					status = "AVAILABLE"
-			row.add_child(label(status,22,GREEN if status in ["IN PROGRESS","COMPLETE","AVAILABLE"] else MUTE,true))
+			var status_label := label(status,22,GREEN if live or status in ["COMPLETE","AVAILABLE"] else MUTE,true)
+			row.add_child(status_label)
+			if live:
+				contract_status = status_label
 			index += 1
 
 func next_button(parent: Node) -> void:
@@ -630,6 +686,7 @@ func show_report() -> void:
 	var sheet := modal("Job signed off!",game.catalog.title(game.state.site))
 	var stats := game.state
 	var rows := [
+		["Houses signed off",str(game.contract.HOUSES)],
 		["Total contract earnings",game.economy.pounds(stats.earned,1)],
 		["Completion bonus included",game.economy.pounds(stats.bonus,1)],
 		["Workers on site",str(stats.employed)],
@@ -656,11 +713,11 @@ func show_report() -> void:
 
 func confirm_next() -> void:
 	var name_text: String = game.catalog.title(game.state.site + 1)
-	var sheet := modal(name_text,"Bring your balance, crew, fleet and permanent upgrades. Site upgrades reset on the new job.")
+	var sheet := modal(name_text,"Work through six properties. Bring your crew, fleet and company upgrades to the new estate.")
 	sheet.add_child(action("Start contract",func() -> void:
 		dismiss()
 		if game.start_next():
-			tab = 0
+			tab = Tab.SITE
 			rebuild(),true))
 	sheet.add_child(action("Keep looking",dismiss))
 
@@ -669,10 +726,12 @@ func update_display() -> void:
 		return
 	balance.text = game.economy.pounds(game.state.balance,1)
 	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
+	if is_instance_valid(contract_status):
+		contract_status.text = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
 	if is_instance_valid(stage):
 		title.text = game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
-		stage.text = "Contract complete" if game.state.done else "%d / %d    %s     %d%%" % [game.state.stage+1,game.site_data().stages.size(),game.stage_data()[0],roundi(fraction*100)]
+		stage.text = "All six houses signed off" if game.state.done else "House %d/%d   •   %s   %d%%" % [game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
 		if fraction < target_progress or game.state.reduced_motion:
 			meter.value = fraction
 		target_progress = fraction
@@ -692,7 +751,7 @@ func update_display() -> void:
 			var current := game.stage_data()
 			hint.text = "%.1f / %.0f %s" % [float(current[6])*fraction,float(current[6]),current[7]]
 		else:
-			hint.text = "Job signed off" if game.state.done else "MANUAL PAY PER WORK UNIT   %s" % game.economy.pounds(game.contract.base_pay(game) * game.catalog.balance.manual_pay,2)
+			hint.text = "Job signed off" if game.state.done else "Tap or hold to work"
 	for p: Dictionary in prices:
 		var item: Dictionary = p.item
 		var level := game.level(item.id)
@@ -700,6 +759,8 @@ func update_display() -> void:
 			var effective := game.production.machine_power(game,item,game.activity())
 			p.fleet_status.text = "%s  ·  %.1f power / level" % ["Owned · Lv %d" % level if level > 0 else "Unowned",effective]
 			p.operator.text = "Operator   " + game.operator_for(item)
+		elif p.has("level"):
+			p.level.text = "LEVEL %d  /  %d" % [level,int(item.max)]
 		else:
 			p.name.text = "%s  ·  Lv %d" % [item.name,level]
 		var order := game.quote(item,bulk)
@@ -713,6 +774,14 @@ func update_display() -> void:
 			p.button.text = "%s" % game.economy.pounds(game.quote(item,1).cost)
 		else:
 			p.button.text = "%s%s" % ["×%d  " % order.count if bulk != 1 else "",game.economy.pounds(order.cost)]
+		if p.has("funds"):
+			var closed: bool = item.scope == "site" and game.state.done
+			var cost: float = order.cost if order.count > 0 else game.quote(item,1).cost
+			p.funds.value = 0.0 if locked or closed else (1.0 if cost <= 0.0 else minf(game.state.balance/cost,1.0))
+			if not locked and level < int(item.max) and not closed:
+				p.button.text = "Buy  " + p.button.text
+			elif not locked and level < int(item.max):
+				p.button.text = "Job complete"
 		if p.has("fleet_status") and not locked and level < int(item.max):
 			p.button.text = ("Upgrade   " if level > 0 else "Purchase   ") + p.button.text
 	if not milestone_labels.is_empty():
@@ -730,7 +799,7 @@ func update_display() -> void:
 			hq_cost.text = "+10% output and unlocks an accountant"
 
 func feedback(kind: String,amount: float) -> void:
-	var sound := kind
+	var sound := "stage" if kind == "house" else kind
 	if kind == "work":
 		var terrain: String = game.stage_data()[2]
 		if terrain in ["pit","trench"]:
@@ -746,11 +815,13 @@ func feedback(kind: String,amount: float) -> void:
 		view.feedback(kind,amount)
 	if kind == "stage":
 		notify("Stage complete  •  +" + game.economy.pounds(amount),2.2)
+	elif kind == "house":
+		notify("House %d signed off  •  +%s" % [game.state.house,game.economy.pounds(amount)],2.4)
 	elif kind == "contract":
 		celebration = 0.3 if game.state.reduced_motion else 1.2
 		report_pending = true
-		if tab!=0:
-			tab = 0
+		if tab != Tab.SITE:
+			tab = Tab.SITE
 		notify("Contract signed off  •  +" + game.economy.pounds(amount),3.0)
 	elif kind == "event":
 		notify("Found Alfie!  +" + game.economy.pounds(amount) if amount > 0 else "Crew boost active",2.7)
@@ -800,8 +871,8 @@ func dismiss() -> void:
 
 func welcome_back() -> void:
 	report_pending = game.state.done
-	var sheet := modal("Welcome back", "Your crew earned %s and completed %.1f work across %d finished stage(s).%s" % [
-		game.economy.pounds(pending_offline.cash), pending_offline.work, pending_offline.stages,
+	var sheet := modal("Welcome back", "Your crew earned %s, finished %d stages and signed off %d houses.%s" % [
+		game.economy.pounds(pending_offline.cash), pending_offline.stages, pending_offline.houses,
 		" The current contract is signed off." if pending_offline.done else ""])
 	sheet.add_child(action("Back to work",func() -> void:
 		pending_offline.clear()
@@ -866,7 +937,7 @@ func open_settings() -> void:
 		game.state.tutorial = 0
 		save()
 		dismiss()
-		tab = 0
+		tab = Tab.SITE
 		rebuild()))
 	sheet.add_child(action("Simulated ad  •  Test cash reward",func() -> void:
 		var now := int(Time.get_unix_time_from_system())
@@ -892,7 +963,7 @@ func confirm_reset() -> void:
 		game.event_state = Game.Events.new()
 		pending_offline.clear()
 		audio.settings(game.state)
-		tab = 0
+		tab = Tab.SITE
 		bulk = 1
 		save()
 		rebuild()))

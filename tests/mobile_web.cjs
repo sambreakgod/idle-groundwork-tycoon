@@ -119,7 +119,7 @@ async function checkMobile(engine, device) {
       copy.height = image.naturalHeight;
       const context = copy.getContext('2d');
       context.drawImage(image, 0, 0);
-      // Sample the garden, avoiding the HUD and the browser splash.
+      // Sample the top half of the estate below the HUD.
       const pixels = context.getImageData(15, 150, 360, 255).data;
       let lawn = 0;
       let brick = 0;
@@ -130,12 +130,13 @@ async function checkMobile(engine, device) {
       }
       return lawn > 3000 && brick > 300;
     }, image);
-    assert.ok(siteIsVisible, 'Garden and brick house should both render');
+    assert.ok(siteIsVisible, 'Estate lawns and brick houses should render');
     await page.touchscreen.tap(180, 305);
     await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
     await holdSite(page, context, engine);
-    await page.touchscreen.tap(331, 545);
-    const purchased = await waitForSave(page, save => save.levels.dig === 1);
+    await page.touchscreen.tap(118, 817); // Upgrades tab
+    await page.touchscreen.tap(329, 191); // Buy the shovel
+    const purchased = await waitForSave(page, save => save.levels.dig === 1 && save.house === 0);
     await loadGame(page, true);
     await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);
     await page.touchscreen.tap(180, 305);

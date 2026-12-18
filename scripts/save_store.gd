@@ -1,6 +1,7 @@
 extends RefCounted
 
-const VERSION := 3
+const VERSION := 4
+const Contract = preload("res://scripts/contract.gd")
 const VERSION_TWO_WORK := [[120,230,520,790],[800,960,1250,1600,1800],[2800,3450,4300,5400,6600]]
 const LEGACY_WORK := [[20,42,58,75],[150,185,225,260,275],[395,490,545,645,750]]
 const FILE := "user://groundworks.json"
@@ -8,7 +9,7 @@ const FILE := "user://groundworks.json"
 static func fresh() -> Dictionary:
 	return {
 		"revenue": 0.0, "earned": 0.0, "bonus": 0.0, "employed": 0, "hires": 0, "purchases": 0, "partial": false,
-		"version": VERSION, "ad_available": 0, "stage_workload": 0.0, "balance": 0.0, "site": 0, "stage": 0, "work": 0.0,
+		"version": VERSION, "ad_available": 0, "stage_workload": 0.0, "balance": 0.0, "site": 0, "house": 0, "stage": 0, "work": 0.0,
 		"done": false, "levels": {}, "hq": 0, "auto": false, "spend": 25,
 		"allowance": 0.0, "tutorial": 0, "sfx": 0.65, "music": 0.25,
 		"reduced_motion": false, "stamp": 0
@@ -27,13 +28,17 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 	if parser.parse(FileAccess.get_file_as_string(path)) != OK:
 		return data
 	var raw: Variant = parser.data
-	if not raw is Dictionary or (raw.get("version") != 1 and raw.get("version") != 2 and raw.get("version") != VERSION):
+	if not raw is Dictionary or (raw.get("version") != 1 and raw.get("version") != 2 and raw.get("version") != 3 and raw.get("version") != VERSION):
 		return data
 	var sites: Array = catalog.contracts.playable
 	data.site = int(number(raw.get("site"), 0, sites.size() - 1))
 	var stages: Array = sites[data.site].stages
 	data.stage = int(number(raw.get("stage"), 0, stages.size() - 1))
-	data.done = raw.get("done") == true and data.stage == stages.size() - 1
+	data.house = int(number(raw.get("house"), 0, Contract.HOUSES - 1))
+	if raw.version < VERSION and raw.get("done") == true and data.stage == stages.size() - 1:
+		# Honour old sign-offs without awarding the completion bonus again.
+		data.house = Contract.HOUSES - 1
+	data.done = raw.get("done") == true and data.house == Contract.HOUSES - 1 and data.stage == stages.size() - 1
 	var required := float(stages[data.stage][3])
 	var legacy: bool = raw.version == 1
 	var prior := number(raw.get("stage_workload"), 0.00001, 1e18, required)

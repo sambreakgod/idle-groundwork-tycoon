@@ -5,7 +5,8 @@ static func settle(game, now: int) -> Dictionary:
 	if game.state.stamp <= 0 or elapsed < 15 or game.state.done:
 		return {}
 	var balance := float(game.state.balance)
-	var stages := int(game.state.stage)
+	var stages := 0
+	var houses := 0
 	var tuning: Dictionary = game.catalog.balance.offline
 	var hours := mini(tuning.max_hours, tuning.base_hours + game.level("offline") * tuning.hours_per_level)
 	var remaining := float(mini(elapsed, hours * 3600))
@@ -18,11 +19,13 @@ static func settle(game, now: int) -> Dictionary:
 			break
 		var needed := float(game.stage_data()[3]) - float(game.state.work)
 		var result: Dictionary = game.contract.progress(game, minf(needed, remaining * rate), game.production.income_for_sources(game, output) * efficiency / rate)
-		if result.work <= 0:
+		stages += int(result.stage)
+		houses += int(result.house)
+		if result.work <= 0 and not result.stage:
 			break
 		work += float(result.work)
 		remaining -= float(result.work) / rate
 	if work <= 0.0:
 		return {}
 	return {"elapsed": elapsed, "work": work, "cash": float(game.state.balance) - balance,
-		"stages": int(game.state.stage) - stages + int(game.state.done), "done": game.state.done}
+		"stages": stages, "houses": houses, "done": game.state.done}

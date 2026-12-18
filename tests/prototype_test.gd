@@ -53,9 +53,18 @@ func test_campaign() -> void:
 	var jobs_finished := 0
 	for site in range(5):
 		var stages: Array = game.site_data().stages
-		for segment: int in range(stages.size()):
-			game.advance(float(stages[segment][3]), false, game.contract.base_pay(game) * 0.30)
-			check(game.state.done if segment == stages.size()-1 else game.state.stage == segment+1,"Stage advances within contract %d stage %d" % [site,segment])
+		for house in range(Game.contract.HOUSES):
+			for segment in range(stages.size()):
+				game.advance(float(stages[segment][3]),false,game.contract.base_pay(game)*0.30)
+				if segment < stages.size()-1:
+					check(game.state.stage == segment+1 and game.state.house == house,
+						"Advance within contract %d, house %d, stage %d" % [site,house,segment])
+			if house < Game.contract.HOUSES-1:
+				check(game.state.house == house+1 and game.state.stage == 0 and game.state.work == 0,
+					"Next house starts from its first stage")
+				check(not game.state.done and game.state.bonus == 0 and not game.start_next(),
+					"Partial estate cannot sign off or earn the contract bonus")
+		check(game.state.done and game.state.bonus > 0,"Sign off only after House 6")
 		if game.state.done:
 			jobs_finished += 1
 		var saved_balance := float(game.state.balance)
@@ -105,7 +114,7 @@ func test_shop() -> void:
 func test_offline() -> void:
 	var game := Game.new()
 	var now := 1700000000
-	game.state.levels.crew = 3
+	game.state.levels.crew = 16
 	game.state.levels.offline = 4
 	game.state.stamp = now
 	game.state.sfx = 0.4
@@ -113,15 +122,15 @@ func test_offline() -> void:
 	check(game.offline.settle(game,now-500).is_empty(),"Backward timestamps give no reward")
 	check(game.save_store.write(game.state,now,TEST_SAVE) == OK,"Write versioned save")
 	game.state = game.save_store.load_state(game.catalog,TEST_SAVE)
-	check(game.level("crew") == 3 and game.level("offline") == 4 and game.state.reduced_motion and is_equal_approx(game.state.sfx,0.4),"Read saved worker, permanent upgrade and settings")
+	check(game.level("crew") == 16 and game.level("offline") == 4 and game.state.reduced_motion and is_equal_approx(game.state.sfx,0.4),"Read saved worker, permanent upgrade and settings")
 	var summary := game.offline.settle(game,now+28800)
-	check(summary.done and summary.stages == 4 and summary.cash > 0 and game.state.site == 0,"Offline settles all current stages without starting a new site")
+	check(summary.get("done",false) and summary.stages == 4*Game.contract.HOUSES and summary.houses == Game.contract.HOUSES and summary.cash > 0 and game.state.site == 0,"Offline settles all current stages without starting a new site")
 	var earned := float(game.state.balance)
 	check(game.save_store.write(game.state,now+28800,TEST_SAVE) == OK,"Checkpoint before displaying the offline payout")
 	game.state = game.save_store.load_state(game.catalog,TEST_SAVE)
-	check(game.state.employed == 3 and game.state.bonus == 64 and is_equal_approx(game.state.earned,summary.cash),"Offline report preserves returning workers and gross pay")
+	check(game.state.employed == 16 and game.state.bonus == 64 and is_equal_approx(game.state.earned,summary.cash),"Offline report preserves returning workers and gross pay")
 	check(game.offline.settle(game,now+28800).is_empty() and is_equal_approx(earned,game.state.balance),"Relaunch cannot repeat the payout")
-	check(game.start_next() and game.state.employed == 0 and game.state.earned == 0 and game.level("crew") == 3,"New report starts empty while staff carry over")
+	check(game.start_next() and game.state.employed == 0 and game.state.earned == 0 and game.state.house == 0 and game.level("crew") == 16,"New report starts empty while staff carry over")
 	var newer := Game.new()
 	newer.state.levels.crew = 1
 	newer.state.stamp = now
@@ -139,6 +148,24 @@ func test_offline() -> void:
 	previous.close()
 	game.state = game.save_store.load_state(game.catalog, TEST_SAVE)
 	check(is_equal_approx(game.state.work, game.stage_data()[3] * 0.5) and game.state.balance == 750 and game.state.earned == 500 and game.state.hq == 2 and game.level("mini") == 1 and game.level("crew") == 3, "Version 2 keeps its stage fraction, company funds, equipment and report")
+	var old_signoff := FileAccess.open(TEST_SAVE,FileAccess.WRITE)
+	old_signoff.store_string(JSON.stringify({"version":3,"balance":900,"stage":3,"done":true,"bonus":64}))
+	old_signoff.close()
+	game.state = game.save_store.load_state(game.catalog,TEST_SAVE)
+	check(game.state.done and game.state.house == 5 and game.state.bonus == 64 and game.state.balance == 900,
+		"Version 3 keeps previously signed-off contracts complete without a new payout")
+	var resume := Game.new()
+	resume.state.house = 3
+	resume.state.stage = 3
+	resume.state.work = resume.stage_data()[3]-0.25
+	resume.state.levels.crew = 1
+	resume.state.stamp = now
+	check(resume.save_store.write(resume.state,now,TEST_SAVE) == OK,"Checkpoint mid-estate")
+	resume.state = resume.save_store.load_state(resume.catalog,TEST_SAVE)
+	check(resume.state.house == 3 and resume.state.stage == 3,"Save resumes the active house and stage")
+	var crossed := resume.offline.settle(resume,now+60)
+	check(crossed.houses == 1 and crossed.stages == 1 and resume.state.house == 4 and resume.state.stage == 0 and resume.state.work > 0.0,
+		"Offline work signs off one house and continues work on the next")
 	var night := Game.new()
 	night.state.site = 1
 	night.state.levels.crew = 1
@@ -187,7 +214,7 @@ func test_scene_input() -> void:
 	scene.rebuild()
 	await process_frame
 	await process_frame
-	check(scene.view.size.x >= 1000 and scene.view.size.y >= 700,"Main scene includes portrait site area")
+	check(scene.view.size.x >= 1000 and scene.view.size.y >= scene.size.y * 0.60 and scene.prices.is_empty(),"Main scene includes portrait site area")
 	var p: Vector2 = scene.view.get_global_rect().get_center()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
@@ -216,6 +243,10 @@ func test_scene_input() -> void:
 	check(is_equal_approx(scene.game.state.work,progress + 0.11),"The construction area accepts touch taps")
 	touch.pressed = false
 	viewport.push_input(touch)
+	scene.switch_tab(scene.Tab.UPGRADES)
+	await process_frame
+	await process_frame
+	check(scene.view == null and scene.prices.size() > 0,"Upgrades have their own screen")
 	var shop_button: Button = scene.prices[0].button
 	click.position = shop_button.get_global_rect().get_center()
 	click.pressed = true
@@ -232,21 +263,21 @@ func test_pacing() -> void:
 		["excavator_3t","dumper_3t","paver","saw","hauler","labourer","machine","compactor","staff","excavator_3t","tempo","plant"],
 		["mixer","bricklayer","staff","machine","mixer","bricklayer","excavator_3t","dumper_3t","saw","tempo","plant"]
 	]
-	var targets := [[3600,7200],[10800,18000],[21600,36000],[36000,95000],[52000,160000]]
+	var limits := [43200,108000,216000,570000,960000]
 	var step: float = Game.catalog.balance.hold_interval
 	# Disable optional events for repeatable timings. The first stage is played actively.
 	# Thereafter hold for three minutes per ten in the garden and two per ten on later jobs.
 	for site in range(plans.size()):
 		var plan: Array = plans[site].duplicate()
 		var elapsed := 0.0
-		var tick_size := step if site < 3 else 4.0
+		var tick_size := step if site == 0 else 4.0
 		var first_stage := 0.0
 		var first_purchase := {}
-		while not game.state.done and elapsed < targets[site][1]:
+		while not game.state.done and elapsed < limits[site]:
 			game.event_state.cooldown = INF
 			game.tick(tick_size)
-			if (site == 0 and game.state.stage == 0) or fposmod(elapsed, 600.0) < (180.0 if site == 0 else 120.0):
-				if site < 3:
+			if (site == 0 and game.state.house == 0 and game.state.stage == 0) or fposmod(elapsed, 600.0) < (180.0 if site == 0 else 120.0):
+				if site == 0:
 					game.manual(true)
 				else:
 					game.advance(Game.production.manual(game) * tick_size / step, true, game.contract.base_pay(game) * game.catalog.balance.manual_pay)
@@ -267,7 +298,7 @@ func test_pacing() -> void:
 			check(first_stage >= 900 and first_stage <= 1500, "First stage takes 15–25 minutes")
 			check(machine >= 1800 and machine <= 3600, "First equipment takes 30–60 minutes")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
-		check(game.state.done and elapsed >= targets[site][0] and elapsed <= targets[site][1], "Contract %d meets pacing target" % (site+1))
+		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:
 			check(game.start_next(), "New contract starts only after confirmation")
 

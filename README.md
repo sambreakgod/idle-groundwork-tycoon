@@ -17,8 +17,8 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 
 ## Play the prototype
 
-- Follow the new-save tutorial and buy a sharp shovel and your first apprentice. Use Site to speed up the current job, Company to build long-term capacity, and Machinery to buy plant that follows the crew.
-- Complete Garden Clearance, Driveway, Garden Drainage, Patio and House Extension. Each job changes appearance as stages finish. Confirm the next contract to move the company. The Contracts screen shows the 25 future jobs across all six chapters.
+- Follow the new-save tutorial and buy a sharp shovel and your first apprentice. Tap or hold on Site, or select Close-up to follow the active crew. The separate Upgrades tab groups tools, staff, job improvements and equipment, with level and affordability indicators and ×1, ×10, ×100 and MAX buy options.
+- Complete Garden Clearance, Driveway, Garden Drainage, Patio and House Extension. Each estate has six houses. Finish that contract’s full stage list at each house in order, then confirm the next contract to move the company. The Contracts screen shows the 25 future jobs across all six chapters.
 - Buy and upgrade machinery from the company fleet. Qualified employees are assigned automatically when available. The Company menu tracks milestones, each worth 1% additional work output from Patio onward.
 - Remodel the garden shed into a site cabin and then a small office. Configure the accountant at the office to spend a selected share of new earnings on the cheapest available permanent purchase.
 - Workers accrue offline progress at reduced efficiency, up to eight hours by default. Night shift upgrades raise the limit to 24 hours. Offline work ends at contract sign-off.
@@ -26,11 +26,11 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 
 ## Progress and sign-off
 
-The plot changes in sections as the crew works. Taps and holds share a work interval, and each manual action adds a share of crew productivity. Sign-off records construction pay including bonuses, workers present and machinery bought during the job. Version 1 and 2 saves keep their balances, purchases, and percentage through the current stage. Version 3 saves record the stage workload so later tuning can preserve that percentage too.
+The plot changes in sections as the crew works. Taps and holds share a work interval, and each manual action adds a share of crew productivity. Sign-off records construction pay including bonuses, workers present and machinery bought during the job. Old saves keep their balances, purchases and progress. An unfinished contract resumes at the saved stage and work percentage on House 1. Earlier contract sign-offs still count. New saves remember the active house as well as the stage and workload.
 
 Tune production, cash rates, prices, workload, bonuses, offline efficiency and optional rewards in `data/balance.json`. The contract and upgrade catalogues supply base workloads and prices. The optional simulated offline ad adds 25% cash up to a site-specific cap. The simulated cash ad has a ten-minute cooldown that persists across reloads.
 
-The repeatable headless run holds through the first stage, then alternates between manual work and automation. It buys a fixed sequence of upgrades as funds allow, with no events or ad rewards. In that run the first shovel upgrade arrives at 1:55, the apprentice at 7:31, the first stage at 15:15 and the first equipment purchase (wheelbarrow) at 50:14. Garden Clearance takes about 1h 52m, Driveway 3h 51m and Garden Drainage 7h 49m, measured from each job's start. In the same run Patio takes about 14h 21m and House Extension 28h 25m. Actual times vary with purchase order and time spent actively working. Older saves count the current job’s recorded gross pay toward lifetime revenue. Earlier completed jobs still count toward contract milestones.
+The repeatable headless run holds through the first stage, then alternates between manual work and automation. It buys a fixed sequence of upgrades as funds allow, with no events or ad rewards. In that run the first shovel upgrade arrives at 1:55, the apprentice at 7:31, the first stage at 15:15 and the first equipment purchase (wheelbarrow) at 50:14. With the six-house scope, simulated sign-off takes about 6h 43m for Garden Clearance, 14h 34m for Driveway, 43h 17m for Garden Drainage, 85h 50m for Patio and 170h 16m for House Extension, measured from the start of each estate. These are simulation times with a fixed purchase order and periodic manual work. Active play, different upgrades and offline efficiency change actual pace.
 
 ## Test and export
 
