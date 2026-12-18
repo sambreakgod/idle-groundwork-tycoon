@@ -24,6 +24,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	test_campaign()
+	test_properties()
 	test_shop()
 	test_offline()
 	test_events()
@@ -55,7 +56,7 @@ func test_campaign() -> void:
 		var stages: Array = game.site_data().stages
 		for house in range(Game.contract.HOUSES):
 			for segment in range(stages.size()):
-				game.advance(float(stages[segment][3]),false,game.contract.base_pay(game)*0.30)
+				game.advance(float(game.stage_data()[3]),false,game.contract.base_pay(game)*0.30)
 				if segment < stages.size()-1:
 					check(game.state.stage == segment+1 and game.state.house == house,
 						"Advance within contract %d, house %d, stage %d" % [site,house,segment])
@@ -79,6 +80,54 @@ func test_campaign() -> void:
 			check(game.level("crew") == 1 and game.level("manual") == carried and game.level("barrow") == carried and game.level("dig") == 0,"Carry employees, company upgrades and machinery across sites, reset temporary upgrades")
 	check(game.milestones.progress(game)[2] == 5 and game.milestones.multiplier(game) > 1.0, "The fifth sign-off unlocks a milestone bonus")
 	check(jobs_finished == 5 and not game.start_next(),"All five contracts are completable and the sixth stays locked")
+
+func test_properties() -> void:
+	var game := Game.new()
+	var profiles: Array = game.site_data().properties
+	check(profiles.size() == Game.contract.HOUSES,"Garden Clearance has six property briefs")
+	var start_work := float(game.stage_data()[3])
+	var start_manual := Game.production.manual(game)
+	var start_barrow := Game.production.machine_power(game,item("barrow"),game.activity())
+	game.state.house = 1
+	check(game.stage_data()[3] > start_work and game.stage_data()[0] == "Clear the side passage",
+		"Narrow Gate has its own workload and stage")
+	check(is_equal_approx(Game.production.manual(game),start_manual*1.18),
+		"Narrow Gate gives the advertised hand-work bonus")
+	check(is_equal_approx(Game.production.machine_power(game,item("barrow"),game.activity()),start_barrow*0.75),
+		"Narrow Gate applies its wheelbarrow penalty")
+	game.state.house = 2
+	check(is_equal_approx(Game.production.machine_power(game,item("barrow"),game.activity()),start_barrow*1.30),
+		"Rubble Yard rewards the wheelbarrow during clearance")
+	game.state.stage = 3
+	check(is_equal_approx(Game.production.machine_power(game,item("barrow"),game.activity()),start_barrow),
+		"Rubble Yard wheelbarrow bonus ends before turf")
+	game.state.house = 4
+	game.state.levels.crew = 1
+	var turf := Game.production.sources(game,true).x
+	game.state.stage = 2
+	check(is_equal_approx(turf,Game.production.sources(game,true).x*1.20),
+		"Wide Lawn crew bonus also applies offline during turf laying")
+
+	game.state = Game.save_store.fresh()
+	for house in range(Game.contract.HOUSES):
+		game.state.stage = game.site_data().stages.size()-1
+		game.state.work = game.stage_data()[3]-0.01
+		var expected: float = float(profiles[house].signoff) + float(game.stage_data()[4])*Game.catalog.balance.stage_bonus
+		var result: Dictionary = Game.contract.progress(game,1.0,0.0)
+		check(result.house and game.signed_off_houses(0) == house+1 and
+			is_equal_approx(result.pay,expected + (game.state.bonus if game.state.done else 0.0)),
+			"House %d grants one sign-off and the correct payment" % (house+1))
+	check(Game.contract.progress(game,1.0,0.0).pay == 0.0,"Signed-off properties cannot pay twice")
+
+	var old := FileAccess.open(TEST_SAVE,FileAccess.WRITE)
+	var original_work: float = Game.catalog.contracts.playable[0].stages[3][3]
+	old.store_string(JSON.stringify({"version":4,"house":1,"stage":3,"work":original_work/2.0,"stage_workload":original_work,"balance":100}))
+	old.close()
+	game.state = Game.save_store.load_state(game.catalog,TEST_SAVE)
+	check(game.state.house == 1 and game.signed_off_houses(0) == 1 and game.state.balance == 100 and
+		is_equal_approx(game.state.work,game.stage_data()[3]*0.5),
+		"Existing estate saves preserve the signed-off houses, balance and current stage fraction")
+	DirAccess.remove_absolute(TEST_SAVE)
 
 func test_shop() -> void:
 	var game := Game.new()
@@ -252,6 +301,11 @@ func test_scene_input() -> void:
 	click.pressed = true
 	viewport.push_input(click)
 	check(is_equal_approx(scene.game.state.work,progress + 0.11),"Shop input cannot perform construction work")
+	scene.game.state.house = 1
+	scene.switch_tab(scene.Tab.CONTRACTS)
+	await process_frame
+	check(scene.property_statuses.size() == 6 and scene.property_statuses[0].text == "SIGNED OFF" and
+		scene.property_statuses[1].text.begins_with("ON SITE"),"The Contracts screen tracks the live property milestones")
 	viewport.free()
 
 func test_pacing() -> void:
@@ -295,7 +349,8 @@ func test_pacing() -> void:
 			print("Garden milestones in seconds: ", [shovel, worker, first_stage, machine])
 			check(shovel >= 60 and shovel <= 120, "First upgrade takes 1–2 minutes")
 			check(worker >= 300 and worker <= 600, "First employee takes 5–10 minutes")
-			check(first_stage >= 900 and first_stage <= 1500, "First stage takes 15–25 minutes")
+			check(first_stage >= 780 and first_stage <= 1500, "First stage takes 13–25 minutes")
+			check(elapsed >= 5*3600 and elapsed <= 6.5*3600, "Garden Clearance is modestly faster than the old 6h 43m run")
 			check(machine >= 1800 and machine <= 3600, "First equipment takes 30–60 minutes")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))

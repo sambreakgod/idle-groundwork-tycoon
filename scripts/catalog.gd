@@ -10,6 +10,19 @@ static func load_contracts() -> Dictionary:
 		var stages: Array = data.playable[index].stages
 		for stage_index in range(stages.size()):
 			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
+		for property: Dictionary in data.playable[index].get("properties", []):
+			for source in ["manual","crew","barrow"]:
+				var key: String = source+"_stages"
+				if property.has(key):
+					property[key] = property[key].map(func(stage: float) -> int: return int(stage))
+			var property_stages := stages.duplicate(true)
+			for stage_index in range(stages.size()):
+				var factor: float = property.workload[stage_index]
+				var stage: Array = property_stages[stage_index]
+				stage[0] = property.get("stages_named", {}).get(str(stage_index), stage[0])
+				stage[3] *= factor
+				stage[6] = maxf(1.0, roundf(stage[6] * factor))
+			property.stages = property_stages
 	return data
 
 static var upgrades: Array = read_json("upgrades")
@@ -22,3 +35,11 @@ static func read_json(key: String) -> Variant:
 
 static func title(index: int) -> String:
 	return contracts.chapters[index / 5][1][index % 5]
+
+
+static func property_at(site: int, house: int) -> Dictionary:
+	var properties: Array = contracts.playable[site].get("properties", [])
+	return properties[house] if house < properties.size() else {}
+
+static func stages_at(site: int, house: int) -> Array:
+	return property_at(site, house).get("stages", contracts.playable[site].stages)

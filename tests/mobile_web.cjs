@@ -174,6 +174,21 @@ async function checkMobile(engine, device) {
     await waitForSave(page, save => save.levels.dig === 1 && (
       save.stage > purchased.stage || save.work > purchased.work
     ));
+    for (const [house, bonus] of [[0,15],[1,18]]) {
+      await page.goto(seedPage);
+      // Keep both properties one tap from their finish to test the real handoff
+      // and milestone checkpoint without replaying the full idle workload.
+      await savedGame(page, { house, stage: 3, work: 0.99999, stage_workload: 1, balance: 100 });
+      await loadGame(page);
+      await waitForSave(page, save => save.house === house && save.stage === 3 && save.balance === 100);
+      await page.touchscreen.tap(180, 305);
+      const certificate = await waitForSave(page, save => save.house === house + 1 && save.stage === 0);
+      assert.equal(certificate.done, false);
+      assert.equal(certificate.bonus, 0);
+      assert.ok(certificate.balance >= 139 + bonus && certificate.balance < 140 + bonus);
+    }
+    await loadGame(page, true);
+    await waitForSave(page, save => save.house === 2 && save.stage === 0);
     for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(({ width, height }) => {
@@ -185,7 +200,7 @@ async function checkMobile(engine, device) {
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, reload and portrait resize passed`);
+    console.log(`${engine.name()}: touch, sustained work, purchase, first two house sign-offs, reload and portrait resize passed`);
   } finally {
     await browser.close();
   }

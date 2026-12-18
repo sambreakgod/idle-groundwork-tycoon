@@ -8,6 +8,7 @@ const SURFACE = preload("res://assets/ground.png")
 const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb","flagstones"]
 
 var house_index := -1
+var property_look := ""
 var closeup := false
 var target := Vector2.ZERO
 var site := -1
@@ -23,13 +24,16 @@ func _ready() -> void:
 	show_behind_parent = true
 
 func update_plot(game) -> void:
-	var stages: Array = game.site_data().stages
+	var house: int = game.state.house if house_index < 0 else house_index
+	var look: String = game.catalog.property_at(game.state.site,house).get("look","")
+	var stages: Array = game.catalog.stages_at(game.state.site,house)
 	var current: bool = house_index < 0 or house_index == game.state.house
 	var complete: bool = game.state.done or (house_index >= 0 and house_index < game.state.house)
 	var stage: Array = game.stage_data() if current else stages[-1 if complete else 0]
 	var fill := 1.0 if complete else (float(game.state.work) / float(stage[3]) if current else 0.0)
 	extension_finished = stage[2] == "extension_done" and complete
-	if after != stage[2] or site != game.state.site or before != stage[1]:
+	if after != stage[2] or site != game.state.site or before != stage[1] or property_look != look:
+		property_look = look
 		site = game.state.site
 		before = stage[1]
 		after = stage[2]
@@ -77,8 +81,53 @@ func _draw() -> void:
 			var perimeter_stage := after in ["set_out","footings","concrete_footings","blocks"]
 			var surface := after if rank < completed or (site >= 3 and (not on_plot or (perimeter_stage and adjacent))) else before
 			terrain(x,y,surface)
+	if house_index >= 0:
+		draw_property_details()
 	if house_index >= 0 and extension_finished and not closeup:
 		draw_finished_extension()
+
+func draw_property_details() -> void:
+	match property_look:
+		"starter":
+			for i in range(3):
+				draw_flower_pot(Vector2(679+i*28,405+i*15),Color("#f2d788"))
+		"gate":
+			var gate := Vector2(254,472)
+			poly([[gate.x,gate.y],[gate.x+48,gate.y+25],[gate.x+48,gate.y-27],[gate.x,gate.y-52]],Color("#387b73"),INK,4)
+			for i in range(6):
+				var p := gate+Vector2(i*9,i*4.7)
+				line(p,p-Vector2(0,49),Color("#78b29b"),2)
+			line(gate-Vector2(2,5),gate+Vector2(50,-20),Color("#286357"),5)
+			oval(gate+Vector2(36,-9),4,4,GOLD)
+		"rubble":
+			if before == "rubbish":
+				var left := ceili(7.0*(1.0-float(completed)/cells.size()))
+				for i in range(left):
+					var p := Vector2(791+i%3*30,412+i/3*18+i%3*13)
+					oval(p,20,9,Color("#33403755"))
+					poly([[p.x-15,p.y-5],[p.x+3,p.y-18],[p.x+20,p.y-9],[p.x+18,p.y+5],[p.x-6,p.y+9]],Color("#a87a61"),INK,2)
+					line(p-Vector2(14,6),p+Vector2(3,-16),Color("#e6ba9e"),3)
+		"wet":
+			if before in ["rubbish","earth"]:
+				for i in range(3):
+					var p := Vector2(675+i*47,480+i*16)
+					oval(p,29-i*4,12,Color("#465b5c"))
+					oval(p-Vector2(3,4),24-i*4,8,Color("#739c9e"))
+					line(p-Vector2(10,5),p+Vector2(8,-3),Color("#bbd9d0"),2)
+		"wide":
+			for i in range(5):
+				var p := Vector2(693+i*25,430+i*13)
+				line(p,p-Vector2(0,39),Color("#7e6146"),5)
+				poly([[p.x,p.y-37],[p.x+19,p.y-32],[p.x,p.y-24]],Color("#eab553"),INK,2)
+		"show":
+			for i in range(6):
+				draw_flower_pot(Vector2(665+i*24,418+i*13),Color("#ee93ad") if i%2 == 0 else Color("#f9d066"))
+
+func draw_flower_pot(p: Vector2, flower: Color) -> void:
+	oval(p+Vector2(6,3),15,7,Color("#293e3b70"))
+	poly([[p.x-11,p.y-12],[p.x+11,p.y-12],[p.x+7,p.y+3],[p.x-7,p.y+3]],Color("#a96046"),INK,2)
+	oval(p-Vector2(0,14),10,5,Color("#527f4b"))
+	oval(p-Vector2(3,21),6,5,flower)
 
 func draw_closeup_access() -> void:
 	# A paved access track continues out through the bottom of the portrait view.

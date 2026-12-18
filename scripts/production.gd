@@ -4,7 +4,7 @@ const CREW_POWER := {"crew": 1.4, "grounder": 5.0, "driver": 8.0, "ganger": 13.0
 
 static func manual(game) -> float:
 	var contribution: float = automatic(game) * game.catalog.balance.manual_crew_share
-	return contribution + float(game.catalog.balance.manual_work) * (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game)
+	return contribution + float(game.catalog.balance.manual_work) * (1.0 + game.level("dig")) * (1.0 + game.level("manual") * 0.35) * workflow(game) * game.property_output("manual")
 
 static func automatic(game, offline: bool = false) -> float:
 	return sources(game, offline).dot(Vector2.ONE)
@@ -32,7 +32,7 @@ static func sources(game, offline: bool) -> Vector2:
 			continue
 		plant += count * machine_power(game, item, activity)
 	crew = crew * (1.0 + game.level("staff") * 0.18) + game.level("temp") * 2.0
-	crew *= 1.0 + game.level("tempo") * 0.12
+	crew *= (1.0 + game.level("tempo") * 0.12) * game.property_output("crew")
 	plant *= (1.0 + game.level("machine") * 0.15) * (1.0 + game.level("plant") * 0.12)
 	var boost := 1.0
 	if not offline:
@@ -45,7 +45,8 @@ static func sources(game, offline: bool) -> Vector2:
 
 static func machine_power(game, item: Dictionary, activity: String) -> float:
 	var specialty: float = game.catalog.balance.machine_activity_bonus if activity in item.activities else 0.0
-	return float(item.power) * (1.0 + specialty)
+	var access: float = game.property_output("barrow") if item.id == "barrow" else 1.0
+	return float(item.power) * (1.0 + specialty) * access
 
 static func workflow(game) -> float:
 	var delivery := 1.0
