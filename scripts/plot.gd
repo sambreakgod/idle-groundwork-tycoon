@@ -130,14 +130,10 @@ func draw_house() -> void:
 	var variant := (house_index + site) % 6
 	draw_texture_rect_region(HOUSES,Rect2(260,-44,480,461),Rect2(variant%3*500,variant/3*480,500,480))
 func draw_finished_extension() -> void:
-	# Previously signed-off extension lots keep their completed roof.
-	var p := iso(4,5.3)
-	poly([[p.x-145,p.y],[p.x+2,p.y+70],[p.x+2,p.y-4],[p.x-145,p.y-74]],Color("#ad6547"),INK,4)
-	poly([[p.x+2,p.y+70],[p.x+140,p.y-2],[p.x+140,p.y-76],[p.x+2,p.y-4]],Color("#d7996f"),INK,4)
-	poly([[p.x-158,p.y-72],[p.x-24,p.y-150],[p.x+155,p.y-77],[p.x+9,p.y+1]],Color("#515565"),INK,5)
-	for n in range(1,8):
-		var a := Vector2(p.x-158,p.y-72).lerp(Vector2(p.x-24,p.y-150),n/8.0)
-		line(a,a+Vector2(167,73),Color("#83818a"),3)
+	for bay in range(7):
+		draw_set_transform(iso(bay+1,5.8))
+		extension_bay(bay)
+	draw_set_transform(Vector2.ZERO)
 
 func terrain(x: int, y: int, kind: String) -> void:
 	if kind in PATIO or kind in EXTENSION:

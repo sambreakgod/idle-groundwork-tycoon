@@ -342,11 +342,16 @@ func draw_lot_markers() -> void:
 			fill = Color("#217053")
 		elif active:
 			fill = GOLD
-		var text := "✓  HOUSE %d" % (index+1) if complete else "HOUSE %d" % (index+1)
+		var text := "HOUSE %d" % (index+1)
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,27).x
-		draw_style_box(pill(fill),Rect2(p.x-width/2-19,p.y-24,width+38,47))
-		caption(p+Vector2(-width/2,9),text,27,INK if active else Color.WHITE)
+		var tick_space := 28.0 if complete else 0.0
+		var left := p.x-(width+tick_space)*0.5
+		draw_style_box(pill(fill),Rect2(left-19,p.y-24,width+tick_space+38,47))
+		if complete:
+			var checkmark := PackedVector2Array([Vector2(left,p.y),Vector2(left+6,p.y+7),Vector2(left+19,p.y-7)])
+			draw_polyline(checkmark,Color("#bbf6a5"),4,true)
+		caption(Vector2(left+tick_space,p.y+9),text,27,INK if active else Color.WHITE)
 
 func pill(colour: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -733,31 +738,3 @@ func work_tool(activity: String, phase: float, skin: Color, bob: float) -> void:
 		_:
 			line(hand-Vector2(7,12),Vector2(52,2),Color("#a37146"),5)
 			line(Vector2(36,3),Vector2(70,7),STEEL,5)
-
-func extension_bay(bay: int) -> void:
-	# Isometric front elevation and tiled lean-to roof along the existing wall.
-	poly([[0,0],[42,23],[117,-18],[75,-41]],Color("#5e7b5570"))
-	poly([[42,23],[117,-18],[117,-130],[42,-63]],Color("#8c493d"),INK,2)
-	for course in range(5):
-		var y := 15-course*15
-		line(Vector2(44,y),Vector2(115,y-39),Color("#b67457"),2)
-	poly([[0,0],[42,23],[42,-63],[0,-86]],Color("#bc694b"),INK,2)
-	poly([[0,-86],[42,-63],[117,-130],[75,-153]],Color("#536772"),INK,2)
-	for row in range(1,5):
-		var left := Vector2(0,-86).lerp(Vector2(75,-153),row/5.0)
-		line(left,left+Vector2(42,23),Color("#8296a0"),2)
-		line(left+Vector2(2,3),left+Vector2(40,23),Color("#354b5a"),2)
-	line(Vector2(0,-86),Vector2(42,-63),Color("#fcdebc"),4)
-	for course in range(6):
-		var y := -6-course*13
-		line(Vector2(2,y),Vector2(40,y+21),Color("#df9b72"),2)
-		line(Vector2(13+course%2*13,y+6+course%2*7),Vector2(13+course%2*13,y+14+course%2*7),Color("#df9b72"),2)
-	if bay == 3:
-		poly([[6,2],[34,17],[34,-46],[6,-61]],Color("#eed8b7"),INK,2)
-		poly([[10,3],[30,14],[30,-42],[10,-53]],Color("#34687a"),INK,2)
-		line(Vector2(13,-38),Vector2(26,-30),CYAN,4)
-		draw_circle(Vector2(24,-10),2,GOLD)
-	elif bay%2==1:
-		poly([[10,-32],[32,-20],[32,-52],[10,-64]],CYAN,INK,3)
-		line(Vector2(13,-48),Vector2(29,-39),Color("#ffebc4"),3)
-		line(Vector2(21,-57),Vector2(21,-26),Color("#ffebc4"),3)
