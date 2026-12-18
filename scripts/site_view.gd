@@ -329,12 +329,6 @@ func draw_scene() -> void:
 	if not game.event_state.id.is_empty():
 		draw_event(motion)
 	draw_effects()
-	if closeup:
-		var control := "CONTRACT COMPLETE" if game.state.done else "TAP OR HOLD TO WORK"
-		var tag_width := 314
-		draw_style_box(pill(Color("#172729e5")), Rect2(500-tag_width/2, 678, tag_width, 43))
-		var font := ThemeDB.fallback_font
-		caption(Vector2(500 - font.get_string_size(control,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x / 2,706),control,21,Color("#f5ead0"))
 
 func draw_lot_markers() -> void:
 	draw_set_transform(estate_origin(),0,Vector2.ONE*estate_scale())

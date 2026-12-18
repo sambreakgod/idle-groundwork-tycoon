@@ -67,7 +67,7 @@ func _draw() -> void:
 		draw_texture(LANES[site],Vector2(0,-95))
 	else:
 		if closeup:
-			draw_texture(MEADOW,Vector2(0,-95))
+			draw_closeup_access()
 		draw_house()
 	for y in range(3,9):
 		for x in range(9):
@@ -79,6 +79,21 @@ func _draw() -> void:
 			terrain(x,y,surface)
 	if house_index >= 0 and extension_finished and not closeup:
 		draw_finished_extension()
+
+func draw_closeup_access() -> void:
+	# A paved access track continues out through the bottom of the portrait view.
+	var edge := Color("#675d50")
+	var paving := Color("#d5c7ad")
+	var start := Vector2(521,613)
+	var gate := Vector2(678,705)
+	var exit := Vector2(1020,895)
+	line(start,gate,edge,60)
+	line(gate,exit,edge,60)
+	line(start,gate,paving,51)
+	line(gate,exit,paving,51)
+	for n in range(14):
+		var p := start.lerp(exit,n/14.0)
+		line(p+Vector2(-10,17),p+Vector2(11,-17),Color("#b4a68e"),2.5)
 
 func draw_house() -> void:
 	# Lead paths and garden boundaries are aligned with the terrain diamonds.
