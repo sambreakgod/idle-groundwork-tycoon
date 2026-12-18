@@ -19,20 +19,6 @@ function dot(x,y,r,c,h=r,e='none'){put('<ellipse cx="'+x+'" cy="'+y+'" rx="'+r+'
 function group(t){put('<g transform="'+t+'">')}
 function end(){put('</g>')}
 function at(x,y,z=1){group('translate('+x+' '+y+') scale('+z+')')}
-function bush(x,y,r,flower=false){
-dot(x+5,y,r*1.28,'#346354',r*.42)
-for(let j=0;j<3;j++)for(let i=0;i<10;i++){
- let k=r*(.3+rnd(.24)),u=x+(i-5)*r*.17,v=y-r*(.17+j*.24+rnd(.23))
- dot(u,v,k,['#236258','#39865a','#76b949'][j],k*.87)
- if(j==2){dot(u-3,v-k*.42,k*.5,'#a4d84c',k*.3);if(flower&&rnd()>.4)dot(u,v+4,4,rnd()>.5?'#ff8267':'#fff0aa')}
-}}
-function fence(x,y,n,sign){
- group('matrix('+sign+' 0.55 0 1 '+x+' '+y+')')
- for(let i=0;i<n;i++){at(i*17,0);path('M0 0V-59L8 -65 17 -59V0Z',i%2?'#c4834b':'#d69958','#724333');path('M4 -52V-10','none','#f6bd77',2);end()}
- rect(0,-21,n*17,8,'#965537','#6c4236')
- for(let i=0;i<n;i+=5)rect(i*17,-70,10,73,'#865038',ink)
- end()
-}
 function barrier(x,y,sign){
  group('matrix('+sign+' 0.55 0 1 '+x+' '+y+')')
  for(let u of [6,106]){rect(u-7,-6,24,8,ink);rect(u,-65,9,63,'#f67b30',ink);dot(u+4,-68,8,'#ffba23',8,ink)}
@@ -150,31 +136,11 @@ for(let site=0;site<scenes.length;site++){
   seed = 7703 + site*619;
   const scene=scenes[site];
   start(1000,850);
-  put(`<defs><radialGradient id="lawn" cx=".26" cy=".28" r=".85"><stop stop-color="${scene.light}"/><stop offset="1" stop-color="${scene.grass}"/></radialGradient><pattern id="mow" width="100" height="100" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><rect width="48" height="100" fill="#4f855622"/></pattern></defs>`);
-  rect(0,0,1000,850,'url(#lawn)');
-  rect(0,0,1000,850,'url(#mow)');
-  for(let i=0;i<2050;i++){
-    const x=rnd(1000),y=rnd(850);
-    dot(x,y,2+rnd(5),i%3===0?'#ebef9d45':'#37684630',.8+rnd(1.6));
-    if(i%3===0)path(`M${x} ${y}q-6 -9 -8 -9q8 1 9 7q1 -6 7 -8l-3 10z`,'#b9d77e');
-  }
-  for(let i=-1;i<15;i++)bush(i*80,77+rnd(63),68);
-  for(let i=0;i<10;i++){
-    const x=69+i*66;
-    dot(x,151,49,'#274d4051',15);
-  }
+  // The detailed lawn is shared by all five scenes at runtime.
   road(site,-1);
   road(site,1);
-  for(let [x,y] of [[58,390],[937,410],[260,226]]){
-    dot(x+20,y+5,63,'#36594764',21);
-    path(`M${x-13} ${y}q8 -41 3 -96h17l10 95z`,'#76553e',ink);
-    path(`M${x-2} ${y-5}l5 -84 4 24`,'none','#c89865',3);
-    bush(x,y-87,67);bush(x+13,y-128,54);bush(x-8,y-156,44);
-  }
-  fence(387,227,21,-1);
-  fence(816,325,12,1);
-  flowerBorder(65,429,-27,scene.plants,236);
-  flowerBorder(783,365,28,scene.plants,172);
+  flowerBorder(61,423,-28,scene.plants,185);
+  flowerBorder(760,351,28,scene.plants,202);
   // Path leading from the house to the plot.
   at(scene.house[0],scene.house[1]);
   for(let n=0;n<5;n++){
@@ -185,11 +151,11 @@ for(let site=0;site<scenes.length;site++){
   }
   end();
   renderHouse(houses[site],scene.house);
-  for(let i=0;i<5;i++)bush(911-i*20,483-i*11,18,i%2===0);
+
   lamppost(55,558);
   lamppost(922,603);
   materials(site);
-  barrier(112,561,1);barrier(686,664,-1);
+  barrier(68,569,1);barrier(694,681,-1);
   finish('lane'+site);
 }
 }

@@ -4,6 +4,7 @@ signal worked(held: bool)
 
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
 const Plot = preload("res://scripts/plot.gd")
+const YARD = preload("res://assets/yard.png")
 const CREW = preload("res://assets/crew.png")
 const EXCAVATOR = preload("res://assets/excavator.png")
 const PORTRAITS := {"player":0,"crew":1,"grounder":2,"driver":3,"ganger":4,"manager":5,
@@ -125,63 +126,35 @@ func art_offset() -> Vector2:
 
 func _draw() -> void:
 	if not fleet_preview.is_empty():
-		draw_set_transform(Vector2(size.x*0.43,size.y*0.79),0,Vector2.ONE * minf(size.x/240.0,size.y/125.0))
+		draw_set_transform(Vector2(size.x*0.43,size.y*0.79),0,Vector2.ONE * minf(size.x/193.0,size.y/113.0))
 		draw_vehicle(fleet_preview,0.0,true)
 		return
 	if game == null or art_scale() <= 0:
 		return
 	if headquarters:
-		draw_rect(Rect2(Vector2.ZERO,size),Color("#dce9da"))
+		draw_texture_rect(Plot.MEADOW,Rect2(Vector2.ZERO,size),false)
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 	if headquarters:
-		draw_backdrop()
-		draw_island()
 		draw_hq()
 	else:
 		draw_scene()
+	butterflies()
 	draw_set_transform(Vector2.ZERO)
 	draw_style_box(scene_frame,Rect2(Vector2.ZERO,size))
 
-func draw_backdrop() -> void:
-	draw_circle(Vector2(833, 185), 64, Color("#f9edc4"), true, -1, true)
+func butterflies() -> void:
+	if game.state.reduced_motion:
+		return
 	for i in range(3):
-		var x := 120.0 + 344.0 * i
-		var y := 135.0 + sin(i * 3.0) * 40.0
-		oval(Vector2(x, y), 65, 15, Color("#edf2e4"))
-		oval(Vector2(x + 20, y - 9), 28, 15, Color("#edf2e4"))
-	poly([[0, 340], [235, 221], [430, 324], [693, 197], [1000, 343], [1000, 740], [0, 740]], Color("#d2e1cf"))
-	var muted := Color("#bdcfbe")
-	for i in range(24):
-		var x := float(i * 46 - 12)
-		var y := 557.0 + 0.00034 * (x - 500) * (x - 500)
-		line(Vector2(x, y), Vector2(x + 18, y - 10), muted)
-	caption(Vector2(35, 48), "BREAKGOD STUDIOS", 19, STEEL)
-	caption(Vector2(35, 88), "HEADQUARTERS" if headquarters else String(game.site_data().address).to_upper(), 32, INK)
-	var tag := "BASE" if headquarters else "JOB / %02d" % (game.state.site + 1)
-	caption(Vector2(854, 55), tag, 21, STEEL)
-
-func draw_island() -> void:
-	oval(Vector2(536, 517), 431, 172, Color("#bdcdbb"))
-	oval(Vector2(530, 520), 411, 151, Color("#b0c3ad"))
-	var a := iso(-1, -1)
-	var b := iso(10, -1)
-	var c := iso(10, 9)
-	var d := iso(-1, 9)
-	poly([[d.x,d.y], [c.x,c.y], [c.x,c.y+48], [d.x,d.y+48]], Color("#97694d"), INK)
-	poly([[b.x,b.y], [c.x,c.y], [c.x,c.y+48], [b.x,b.y+48]], Color("#704f3f"), INK)
-	poly([[a.x,a.y], [b.x,b.y], [c.x,c.y], [d.x,d.y]], GRASS, INK)
-	for i in range(18):
-		var t := float(i) / 18
-		var p := d.lerp(c,t) + Vector2(0, 21 + (i * 7 % 18))
-		line(p, p + Vector2(13, 6), Color("#b78864"), 3)
-		p = c.lerp(b,t) + Vector2(0, 15 + (i * 11 % 23))
-		line(p, p + Vector2(12, -5), Color("#90674f"), 2)
-	for y in range(-1, 9):
-		for x in range(-1, 10):
-			var noise := posmod(x * 83 + y * 27 + x * y * 9, 31)
-			var p := iso(x + 0.35, y + 0.3)
-			line(p, p + Vector2(4, -4 - noise % 5), Color("#a5c080"), 2.0)
-			line(p, p + Vector2(-4, -3), Color("#5d885c"), 2.0)
+		var t := time * 0.85 + i * 2.2
+		var p := Vector2(195 + 118*sin(t), 168 + 52*sin(t*1.8)+9*cos(t*5))
+		var spread := 5.5 + 4.0*cos(t*18)
+		var tint := Color("#fff8cb") if i != 1 else Color("#ffae26")
+		for side in [-1,1]:
+			var tip := p + Vector2(side*spread,-6)
+			line(p,tip,Color("#593524"),7)
+			line(p,tip,tint,5)
+		line(p,p+Vector2(0,4),INK,3)
 
 var impact := 0.0
 var player := Vector2.ZERO
@@ -289,11 +262,11 @@ func pill(colour: Color) -> StyleBoxFlat:
 	box.set_border_width_all(2)
 	return box
 
-func draw_object(p: Vector2, kind: String, detail: Variant, motion: float) -> void:
-	draw_set_transform(art_offset() + p * art_scale(), 0, Vector2.ONE * art_scale())
+func draw_object(p: Vector2, kind: String, detail: Variant, motion: float, zoom := 1.0) -> void:
+	draw_set_transform(art_offset() + p * art_scale(), 0, Vector2.ONE * art_scale()*zoom)
 	if kind == "crew":
 		var build := Vector2(1.32,1.27) if detail.role=="player" else Vector2(1.03+0.14*(detail.i%3),1.02+0.1*(detail.i%2))
-		draw_set_transform(art_offset()+p*art_scale(),0,build*art_scale())
+		draw_set_transform(art_offset()+p*art_scale(),0,build*art_scale()*zoom)
 	match kind:
 		"cabin": building(int(detail))
 		"tree": tree(motion)
@@ -307,6 +280,14 @@ func draw_object(p: Vector2, kind: String, detail: Variant, motion: float) -> vo
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 
 func building(tier: int) -> void:
+	if tier == 0:
+		oval(Vector2(0,-12),75,30,Color("#21382050"))
+		draw_texture_rect(preload("res://assets/shed.svg"),Rect2(-78,-133,156,139),false)
+		return
+	if tier == 1:
+		oval(Vector2(0,-14),80,32,Color("#21382050"))
+		draw_texture_rect_region(YARD,Rect2(-82,-143,164,164),Rect2(192,0,192,192))
+		return
 	var width := 55.0 + tier * 15.0
 	var height := 42.0 + tier * 13.0
 	var dusk: Color = [Color("#80644b"), Color("#526b69"), Color("#647978")][tier]
@@ -512,17 +493,17 @@ func compactor(motion: float, running: bool) -> void:
 	line(Vector2(24,-48),Vector2(36,-43),STEEL,4)
 
 func draw_hq() -> void:
-	for y in range(2,9):
-		for x in range(1,8):
-			var tile := iso(x,y)+Vector2(0,23)
-			var row := 3 if x in [4,5] else 4
-			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(44,25),Vector2(88,50)),Rect2(x*88,row*50,88,50))
-	draw_object(iso(4.7,3.3),"cabin",game.state.hq,time)
-	draw_object(iso(1.3,3.4),"tree",0,time)
-	draw_object(iso(8.8,6.4),"pallet",0,time)
-	draw_object(iso(2.1,6.4),"crew",{"i":0,"role":"manager"},time)
-	draw_object(iso(8.4,4.2),"tree",0,time)
-	draw_object(iso(4.8,8.2),"cone",0,time)
+	var motion := 0.0 if game.state.reduced_motion else time
+	for i in range(9):
+		for j in range(2):
+			var tile := Vector2(570-58*i+58*j,494+32*i+32*j)
+			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(58,33),Vector2(116,66)),Rect2(i%8*88,150,88,50))
+	draw_object(Vector2(572,515),"cabin",game.state.hq,motion,3.0)
+	draw_object(Vector2(135,511),"vehicle",["barrow",false],motion,2.1)
+	draw_object(Vector2(332,566),"crew",{"i":0,"role":"manager"},motion,2.35)
+	draw_object(Vector2(925,570),"pallet",0,motion,2.25)
+	draw_object(Vector2(746,632),"cone",0,motion,2.2)
+	draw_object(Vector2(631,691),"cone",0,motion,2.2)
 	draw_effects()
 
 func event_position() -> Vector2:

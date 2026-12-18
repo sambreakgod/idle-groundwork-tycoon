@@ -3,14 +3,14 @@ extends Control
 const Game = preload("res://scripts/game.gd")
 const View = preload("res://scripts/site_view.gd")
 const Audio = preload("res://scripts/audio.gd")
-const BG := Color("#121c23")
-const PANEL := Color("#202e36")
-const CARD := Color("#293d45")
-const INK := Color("#f3f0e5")
-const MUTE := Color("#becdc6")
-const GOLD := Color("#ffd16a")
-const GREEN := Color("#9beaab")
-const DARK := Color("#253729")
+const BG := Color("#101c36")
+const PANEL := Color("#1c3656")
+const CARD := Color("#274869")
+const INK := Color("#fff9ec")
+const MUTE := Color("#c0d6ec")
+const GOLD := Color("#ffc44c")
+const GREEN := Color("#71e49d")
+const DARK := Color("#132840")
 const TUTORIAL := [
 	"Tap the site to work. Every action earns pounds.",
 	"Hold anywhere on the site to keep working.",
@@ -19,6 +19,25 @@ const TUTORIAL := [
 	"Watch Alfie earn your first automatic income.",
 	"Finish a stage. Your crew keeps working as you tap."
 ]
+
+const YARD := preload("res://assets/yard.png")
+const HOUSE_CARDS := [
+	preload("res://assets/lane0.png"), preload("res://assets/lane1.png"),
+	preload("res://assets/lane2.png"), preload("res://assets/lane3.png"),
+	preload("res://assets/lane4.png")
+]
+
+func illustration(index: int, width: int) -> TextureRect:
+	var sprite := AtlasTexture.new()
+	sprite.atlas = YARD
+	sprite.region = Rect2(index%3*192,index/3*192,192,192)
+	var art := TextureRect.new()
+	art.texture = sprite
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.custom_minimum_size = Vector2(width,width)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
 
 var game := Game.new()
 var audio: Node
@@ -65,7 +84,7 @@ func _ready() -> void:
 	game.feedback.connect(feedback)
 	game.structure_changed.connect(queue_rebuild)
 	strong.base_font = ThemeDB.fallback_font
-	strong.variation_embolden = 0.65
+	strong.variation_embolden = 0.9
 	audio = Audio.new()
 	add_child(audio)
 	audio.settings(game.state)
@@ -140,6 +159,11 @@ func round_box(colour: Color, radius: int = 20, border: Color = Color.TRANSPAREN
 	style.set_corner_radius_all(radius)
 	style.set_border_width_all(2)
 	style.border_color = border
+	if border.a > 0 and radius >= 15:
+		style.border_width_bottom = 5
+		style.shadow_size = 3
+		style.shadow_color = Color("#08152670")
+		style.shadow_offset = Vector2(0,3)
 	style.content_margin_left = 18
 	style.content_margin_right = 18
 	style.content_margin_top = 9
@@ -153,6 +177,8 @@ func label(text: String, font_size: int, colour: Color = INK, bold: bool = false
 	node.add_theme_color_override("font_color",colour)
 	if bold:
 		node.add_theme_font_override("font",strong)
+		node.add_theme_color_override("font_shadow_color",Color("#07142690"))
+		node.add_theme_constant_override("shadow_offset_y",3)
 	return node
 
 func action(text: String, handler: Callable, accent: bool = false) -> Button:
@@ -161,8 +187,8 @@ func action(text: String, handler: Callable, accent: bool = false) -> Button:
 	button.custom_minimum_size.y = 82
 	button.add_theme_font_override("font",strong)
 	button.add_theme_font_size_override("font_size",29)
-	button.add_theme_stylebox_override("disabled",round_box(Color("#2b3536"),17,Color("#48554e")))
-	button.add_theme_color_override("font_disabled_color",Color("#a5b2ae"))
+	button.add_theme_stylebox_override("disabled",round_box(Color("#1a304c"),17,Color("#416488")))
+	button.add_theme_color_override("font_disabled_color",Color("#b6cce4"))
 	button.add_theme_stylebox_override("focus",round_box(Color.TRANSPARENT,17,GOLD))
 	button.pressed.connect(handler)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -170,16 +196,21 @@ func action(text: String, handler: Callable, accent: bool = false) -> Button:
 	return button
 
 func button_style(button: Button, accent: bool) -> void:
-	var base := GREEN if accent else CARD
+	var base := CARD
+	if accent:
+		base = GOLD if button.has_meta("navigation") else GREEN
 	for state in ["normal","hover","pressed"]:
 		var amount := 0.1 if state == "hover" else -0.12 if state == "pressed" else 0.0
 		var colour := base.lightened(amount) if amount >= 0 else base.darkened(-amount)
 		var face := round_box(colour,17,colour.lightened(0.22))
-		face.border_width_bottom = 5
+		face.border_color = colour.darkened(0.29)
+		face.border_width_bottom = 8 if state != "pressed" else 2
 		if state != "pressed":
 			face.shadow_color = Color("#081513b0")
 			face.shadow_offset = Vector2(0,3)
 			face.shadow_size = 2
+		if button.has_meta("navigation"):
+			face.content_margin_top = 94
 		button.add_theme_stylebox_override(state,face)
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		button.add_theme_color_override(state,DARK if accent else INK)
@@ -223,12 +254,7 @@ func build_shell() -> void:
 	margin.add_child(root)
 	var top := box(false,15)
 	root.add_child(top)
-	var badge := TextureRect.new()
-	badge.texture = preload("res://assets/icon.svg")
-	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge.custom_minimum_size = Vector2(83,83)
-	top.add_child(badge)
+	top.add_child(illustration(5,103))
 	var cash_box := box(true,0)
 	expand(cash_box)
 	top.add_child(cash_box)
@@ -241,7 +267,9 @@ func build_shell() -> void:
 	rate_box.add_child(label("CREW INCOME",23,MUTE,true))
 	rate = label("",39,GREEN,true)
 	rate_box.add_child(rate)
-	top.add_child(action("Settings",open_settings))
+	var settings := action("Settings",open_settings)
+	settings.custom_minimum_size = Vector2(164,88)
+	top.add_child(settings)
 	content = box(true,14)
 	expand(content,true)
 	root.add_child(content)
@@ -249,7 +277,15 @@ func build_shell() -> void:
 	root.add_child(bottom)
 	for i in range(4):
 		var item := action(["Site","Company","Machinery","Contracts"][i], switch_tab.bind(i),i == 0)
-		item.custom_minimum_size.y = 112
+		item.custom_minimum_size.y = 156
+		item.set_meta("navigation",true)
+		item.add_theme_font_size_override("font_size",30)
+		var art := illustration(i,92)
+		item.add_child(art)
+		art.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		art.offset_left = -46
+		art.offset_top = 3
+		art.size = Vector2(92,92)
 		expand(item)
 		bottom.add_child(item)
 		nav.append(item)
@@ -303,16 +339,15 @@ func rebuild() -> void:
 	hq_cost = null
 	for i in range(nav.size()):
 		button_style(nav[i],i == tab)
-		if i==tab:
-			var active := round_box(GOLD,17,Color("#ffe3a6"))
-			active.border_width_bottom = 5
-			nav[i].add_theme_stylebox_override("normal",active)
 	match tab:
 		0: build_site()
 		1: build_company()
 		2: build_machinery()
 		3: build_contracts()
 	update_display()
+	if not game.state.reduced_motion:
+		content.modulate.a = 0.55
+		content.create_tween().tween_property(content,"modulate:a",1.0,0.15)
 
 func field_view(height: float, headquarters: bool = false) -> void:
 	view = View.new()
@@ -325,13 +360,15 @@ func field_view(height: float, headquarters: bool = false) -> void:
 
 func build_site() -> void:
 	var job := box(true,6)
-	panel(content).add_child(job)
+	panel(content,Color("#203f65"),26).add_child(job)
 	var heading := box(false,15)
 	job.add_child(heading)
 	title = label("",46,INK,true)
 	expand(title)
 	heading.add_child(title)
-	heading.add_child(label("JOB  %02d" % (game.state.site+1),27,GOLD,true))
+	var job_tag := label("JOB %02d" % (game.state.site+1),28,DARK,true)
+	job_tag.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+	panel(heading,GOLD,16).add_child(job_tag)
 	stage = label("",32,MUTE)
 	job.add_child(stage)
 	meter = ProgressBar.new()
@@ -343,15 +380,24 @@ func build_site() -> void:
 	meter.add_theme_stylebox_override("fill",round_box(GOLD,8,Color("#ffedac")))
 	job.add_child(meter)
 	field_view(880)
-	var strip := panel(content,Color("#314442"),14)
-	hint = label("",29,INK,true)
+	var guidance := box(false,15)
+	panel(content,Color("#214b76"),24).add_child(guidance)
+	var foreman := illustration(4,100)
+	guidance.add_child(foreman)
+	hint = label("",32,INK,true)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	strip.add_child(hint)
+	expand(hint)
+	guidance.add_child(hint)
+	if not game.state.reduced_motion:
+		foreman.pivot_offset = Vector2(50,96)
+		var nod := foreman.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		nod.tween_property(foreman,"rotation",0.055,1.4)
+		nod.tween_property(foreman,"rotation",-0.035,1.6)
 	if game.state.done:
 		next_button(content)
 	var switches := box(false,9)
 	content.add_child(switches)
-	var name_label := label("UPGRADES",27,GOLD,true)
+	var name_label := label("Upgrades",40,GOLD,true)
 	expand(name_label)
 	switches.add_child(name_label)
 	add_bulk(switches)
@@ -387,12 +433,23 @@ func scroll_list(parent: Node) -> VBoxContainer:
 func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false) -> void:
 	if game.state.site < item.get("site",0) and not show_locked:
 		return
-	var card := panel(list,CARD,17)
+	var card := panel(list,CARD,24)
 	var row := box(false,14)
 	card.add_child(row)
-	var icon := preload("res://scripts/shop_icon.gd").new()
-	icon.kind = item.icon
-	icon.custom_minimum_size = Vector2(98,98)
+	var icon: Control
+	if item.scope == "crew":
+		icon = illustration(4,112)
+		var portrait := AtlasTexture.new()
+		portrait.atlas = View.CREW
+		portrait.region = Rect2(View.PORTRAITS.get(item.id,1)*128,0,128,128)
+		icon.texture = portrait
+	elif item.icon in ["crew","machine","cash"]:
+		icon = illustration({"crew":4,"machine":2,"cash":5}[item.icon],112)
+	else:
+		var tool := preload("res://scripts/shop_icon.gd").new()
+		tool.kind = item.icon
+		tool.custom_minimum_size = Vector2(108,108)
+		icon = tool
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(icon)
 	var names := box(true,1)
@@ -421,10 +478,16 @@ func buy_item(item: Dictionary) -> void:
 
 func section(parent: Node, heading: String, detail: String = "") -> void:
 	var column := box(true,0)
-	panel(parent).add_child(column)
+	var banner := box(false,16)
+	panel(parent,Color("#214b76"),24).add_child(banner)
+	banner.add_child(illustration({"Headquarters":1,"Company fleet":2,"Contracts":3,"Company milestones":0}.get(heading,0),116))
+	expand(column)
+	banner.add_child(column)
 	column.add_child(label(heading,43,INK,true))
 	if not detail.is_empty():
-		column.add_child(label(detail,26,MUTE))
+		var subtitle := label(detail,28,MUTE)
+		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(subtitle)
 
 func build_company() -> void:
 	section(content,"Headquarters","Permanent upgrades and company staff")
@@ -475,7 +538,7 @@ func build_machinery() -> void:
 	switches.add_child(title_label)
 	add_bulk(switches)
 	var list := scroll_list(content)
-	section(list,"Shovel","Included • Work by hand on every contract")
+	list.add_child(label("Shovel included on every job",27,MUTE))
 	for item: Dictionary in game.catalog.fleet:
 		add_fleet_card(list,item)
 
@@ -487,7 +550,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	var art := View.new()
 	art.fleet_preview = item.art
 	art.custom_minimum_size = Vector2(236,148)
-	header.add_child(art)
+	panel(header,Color("#91c8dc"),18).add_child(art)
 	var description := box(true,4)
 	expand(description)
 	header.add_child(description)
@@ -523,11 +586,27 @@ func build_contracts() -> void:
 		list.add_child(chapter_label)
 		for site_name: String in chapter[1]:
 			var row := box(false,15)
-			panel(list,CARD,15).add_child(row)
+			var live: bool = index == game.state.site and not game.state.done
+			panel(list,Color("#206557") if live else CARD,21).add_child(row)
+			if index < HOUSE_CARDS.size():
+				var photo := TextureRect.new()
+				photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				photo.texture = View.Plot.MEADOW
+				var buildings := TextureRect.new()
+				buildings.texture = HOUSE_CARDS[index]
+				buildings.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				buildings.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				buildings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				photo.add_child(buildings)
+				buildings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				photo.custom_minimum_size = Vector2(206,155)
+				row.add_child(photo)
 			var number := label("%02d" % (index + 1),26,MUTE,true)
 			number.custom_minimum_size.x = 54
 			row.add_child(number)
 			var name_label := label(site_name,32,INK,true)
+			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			expand(name_label)
 			row.add_child(name_label)
 			var status := "COMING SOON"
@@ -688,7 +767,7 @@ func modal(heading: String, description: String = "") -> VBoxContainer:
 	if is_instance_valid(view):
 		view.cancel_hold()
 	overlay = ColorRect.new()
-	overlay.color = Color("#111d1de6")
+	overlay.color = Color("#071329cc")
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(overlay)
 	var centre := CenterContainer.new()
@@ -699,7 +778,13 @@ func modal(heading: String, description: String = "") -> VBoxContainer:
 	card.custom_minimum_size.x = 860
 	var body := box(true,17)
 	card.add_child(body)
-	body.add_child(label(heading,48,GOLD,true))
+	var banner := box(false,16)
+	body.add_child(banner)
+	banner.add_child(illustration(4 if heading != "Welcome back" else 5,124))
+	var heading_label := label(heading,48,GOLD,true)
+	heading_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	expand(heading_label)
+	banner.add_child(heading_label)
 	if not description.is_empty():
 		var detail := label(description,31,INK)
 		detail.custom_minimum_size.x = 804
