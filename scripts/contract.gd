@@ -18,6 +18,8 @@ static func progress(game, units: float, pay_per_work: float) -> Dictionary:
 	game.state.work += applied
 	var finished := applied >= left
 	var house_finished: bool = finished and game.state.stage + 1 == game.site_data().stages.size()
+	if house_finished:
+		pay += float(game.catalog.property_at(game.state.site,game.state.house).get("signoff",0.0))
 	if finished:
 		pay += float(game.stage_data()[4]) * multiplier * game.catalog.balance.stage_bonus
 		if house_finished and game.state.house + 1 == HOUSES:

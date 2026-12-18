@@ -22,7 +22,17 @@ func site_data() -> Dictionary:
 	return catalog.contracts.playable[state.site]
 
 func stage_data() -> Array:
-	return site_data().stages[state.stage]
+	return catalog.stages_at(state.site,state.house)[state.stage]
+
+func property_output(source: String) -> float:
+	var property := catalog.property_at(state.site,state.house)
+	var stages: Array = property.get(source+"_stages", [])
+	return float(property.get(source,1.0)) if stages.is_empty() or state.stage in stages else 1.0
+
+func signed_off_houses(site: int) -> int:
+	if site < state.site or (site == state.site and state.done):
+		return contract.HOUSES
+	return state.house if site == state.site else 0
 
 func activity() -> String:
 	var stage := stage_data()

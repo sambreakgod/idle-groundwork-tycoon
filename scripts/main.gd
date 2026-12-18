@@ -56,6 +56,8 @@ var stage: Label
 var meter: ProgressBar
 var hint: Label
 var contract_status: Label
+var property_statuses: Array[Label] = []
+var briefs_open := false
 var celebration := 0.0
 var target_progress := 0.0
 var report_pending := false
@@ -341,6 +343,7 @@ func rebuild() -> void:
 	meter = null
 	hint = null
 	contract_status = null
+	property_statuses.clear()
 	hq_buy = null
 	hq_cost = null
 	for i in range(nav.size()):
@@ -675,7 +678,37 @@ func build_contracts() -> void:
 			row.add_child(status_label)
 			if live:
 				contract_status = status_label
+			if index < game.catalog.contracts.playable.size():
+				var properties: Array = game.catalog.contracts.playable[index].get("properties", [])
+				if not properties.is_empty():
+					add_property_briefs(list,properties)
 			index += 1
+
+func add_property_briefs(list: VBoxContainer, properties: Array) -> void:
+	var briefs := box(true,10)
+	var toggle := action("Bramble Lane · 6 property briefs",func() -> void:
+		briefs_open = not briefs_open
+		briefs.visible = briefs_open)
+	toggle.toggle_mode = true
+	toggle.button_pressed = briefs_open
+	list.add_child(toggle)
+	list.add_child(briefs)
+	briefs.visible = briefs_open
+	for property: Dictionary in properties:
+		var body := box(true,7)
+		panel(briefs,PANEL,20).add_child(body)
+		var heading := label("%d Bramble Lane  ·  %s" % [property.number,property.name],32,INK,true)
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(heading)
+		var challenge := label(property.challenge,27,MUTE)
+		challenge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(challenge)
+		var advice := label(property.tip,26,INK)
+		advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(advice)
+		var status := label("",25,GOLD,true)
+		body.add_child(status)
+		property_statuses.append(status)
 
 func next_button(parent: Node) -> void:
 	parent.add_child(action("View contract report",show_report,true))
@@ -728,8 +761,19 @@ func update_display() -> void:
 	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(contract_status):
 		contract_status.text = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
+	for index in range(property_statuses.size()):
+		var status := property_statuses[index]
+		var complete := index < game.signed_off_houses(0)
+		if complete:
+			status.text = "SIGNED OFF"
+		else:
+			var property := game.catalog.property_at(0,index)
+			var phase := "ON SITE" if game.state.site == 0 and index == game.state.house else "UPCOMING"
+			status.text = "%s  ·  %s sign-off" % [phase,game.economy.pounds(property.signoff)]
+		status.add_theme_color_override("font_color",GREEN if complete else GOLD)
 	if is_instance_valid(stage):
-		title.text = game.catalog.title(game.state.site)
+		var property := game.catalog.property_at(game.state.site,game.state.house)
+		title.text = property.name if not property.is_empty() and not game.state.done else game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
 		stage.text = "All six houses signed off" if game.state.done else "House %d/%d   •   %s   %d%%" % [game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
 		if fraction < target_progress or game.state.reduced_motion:
@@ -816,7 +860,9 @@ func feedback(kind: String,amount: float) -> void:
 	if kind == "stage":
 		notify("Stage complete  •  +" + game.economy.pounds(amount),2.2)
 	elif kind == "house":
-		notify("House %d signed off  •  +%s" % [game.state.house,game.economy.pounds(amount)],2.4)
+		var property := game.catalog.property_at(game.state.site,game.state.house-1)
+		var signed_off := str(property.get("name","House %d" % game.state.house))
+		notify("%s signed off  •  +%s" % [signed_off,game.economy.pounds(amount)],3.2)
 	elif kind == "contract":
 		celebration = 0.3 if game.state.reduced_motion else 1.2
 		report_pending = true

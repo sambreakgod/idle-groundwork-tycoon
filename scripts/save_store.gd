@@ -39,9 +39,9 @@ static func load_state(catalog, path: String = FILE) -> Dictionary:
 		# Honour old sign-offs without awarding the completion bonus again.
 		data.house = Contract.HOUSES - 1
 	data.done = raw.get("done") == true and data.house == Contract.HOUSES - 1 and data.stage == stages.size() - 1
-	var required := float(stages[data.stage][3])
+	var required := float(catalog.stages_at(data.site,data.house)[data.stage][3])
 	var legacy: bool = raw.version == 1
-	var prior := number(raw.get("stage_workload"), 0.00001, 1e18, required)
+	var prior := number(raw.get("stage_workload"), 0.00001, 1e18, float(stages[data.stage][3]))
 	if legacy and data.site < LEGACY_WORK.size():
 		prior = LEGACY_WORK[data.site][data.stage]
 	elif raw.version == 2 and data.site < VERSION_TWO_WORK.size():
@@ -75,7 +75,7 @@ static func write(data: Dictionary, now: int, path: String = FILE) -> Error:
 	var snapshot := data.duplicate(true)
 	snapshot.stamp = now
 	var catalog = preload("res://scripts/catalog.gd")
-	snapshot.stage_workload = catalog.contracts.playable[data.site].stages[data.stage][3]
+	snapshot.stage_workload = catalog.stages_at(data.site,data.house)[data.stage][3]
 	var pending := path + ".tmp"
 	var file := FileAccess.open(pending, FileAccess.WRITE)
 	if file == null:

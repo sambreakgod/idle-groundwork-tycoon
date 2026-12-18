@@ -8,7 +8,16 @@
     ["Construction Empire", ["Skyscraper", "Reservoir", "Container Port", "Motorway", "International Airport"]]
   ],
   "playable": [
-    {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160, "stages": [
+    {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160,
+      "properties": [
+        {"name":"Starter Garden","number":18,"challenge":"A modest garden with a light dig and a short turf run.","tip":"Start with Sharp shovel, then hire Alfie.","workload":[0.94,0.85,0.90,0.92],"signoff":15,"look":"starter"},
+        {"name":"Narrow Gate","number":20,"challenge":"A tight side passage makes hand clearing and digging the fastest option.","tip":"Hand work is 18% faster. Wheelbarrows lose 25% output here.","workload":[1.00,1.02,0.73,0.89],"manual":1.18,"barrow":0.75,"signoff":18,"look":"gate","stages_named":{"0":"Clear the side passage","1":"Hand-dig the narrow beds"}},
+        {"name":"Rubble Yard","number":22,"challenge":"Old bricks and broken paving need hauling before you can turf.","tip":"Wheelbarrows gain 30% output while you clear and dig.","workload":[1.24,1.08,0.80,0.84],"barrow":1.30,"barrow_stages":[0,1],"signoff":20,"look":"rubble","stages_named":{"0":"Haul out the rubble","1":"Lift the old paving base"}},
+        {"name":"Soggy Corner","number":24,"challenge":"A waterlogged back corner needs extra digging and grading.","tip":"Crew output is 15% higher during the soggy dig and levelling work.","workload":[0.65,1.20,1.12,0.78],"crew":1.15,"crew_stages":[1,2],"signoff":22,"look":"wet","stages_named":{"1":"Dig out waterlogged soil","2":"Grade the low corner"}},
+        {"name":"Wide Lawn","number":26,"challenge":"An easy clearance opens onto the estate’s biggest turf run.","tip":"Crew output is 20% higher while laying the lawn.","workload":[0.62,0.70,0.91,1.12],"crew":1.20,"crew_stages":[3],"signoff":25,"look":"wide","stages_named":{"3":"Lay the wide lawn"}},
+        {"name":"Show Garden","number":28,"challenge":"The final property needs a carefully levelled finish and a neat turf edge.","tip":"Hand work is 12% faster during the final grade and turf.","workload":[0.68,0.82,1.05,0.98],"manual":1.12,"manual_stages":[2,3],"signoff":28,"look":"show","stages_named":{"2":"Set the final grade","3":"Turf and trim the edges"}}
+      ],
+      "stages": [
       ["Clear rubbish and weeds", "rubbish", "earth", 120, 30, "", 30, "m² cleared"],
       ["Dig out unwanted soil", "earth", "pit", 230, 65, "", 7, "m³ soil excavated"],
       ["Level the ground", "pit", "graded", 520, 90, "", 30, "m² ground levelled"],
