@@ -94,9 +94,9 @@ async function holdSite(page, context, engine) {
   }
 }
 
-async function countWorksiteColour(page, colour) {
+async function countWorksiteColour(page, colour, region) {
   const screenshot = (await page.screenshot()).toString('base64');
-  return page.evaluate(async ({ screenshot, colour }) => {
+  return page.evaluate(async ({ screenshot, colour, region }) => {
     const image = new Image();
     image.src = `data:image/png;base64,${screenshot}`;
     await image.decode();
@@ -105,13 +105,13 @@ async function countWorksiteColour(page, colour) {
     canvas.height = image.naturalHeight;
     const context = canvas.getContext('2d');
     context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(20, 390, 350, 260).data;
+    const pixels = context.getImageData(...region).data;
     let count = 0;
     for (let index = 0; index < pixels.length; index += 4) {
       if (colour.every((value, channel) => Math.abs(value - pixels[index + channel]) < 4)) count++;
     }
     return count;
-  }, { screenshot, colour });
+  }, { screenshot, colour, region });
 }
 
 async function checkDrainageInstallation(page, seedPage) {
@@ -123,11 +123,13 @@ async function checkDrainageInstallation(page, seedPage) {
       await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage);
       await page.touchscreen.tap(341, 70); // Close-up
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const before = await countWorksiteColour(page, colour);
+      // Isolate the final chamber from crew sprites and previously fitted covers.
+      const region = stage === 1 ? [20, 390, 350, 260] : (house === 0 ? [191, 500, 28, 26] : [177, 522, 28, 26]);
+      const before = await countWorksiteColour(page, colour, region);
       await page.touchscreen.tap(180, 305);
       await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage + 1);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      const after = await countWorksiteColour(page, colour);
+      const after = await countWorksiteColour(page, colour, region);
       assert.ok(after > before + 6, `House ${house + 1} should draw an installed ${stage === 1 ? 'pipe section' : 'chamber'} (${before} → ${after} pixels)`);
     }
   }

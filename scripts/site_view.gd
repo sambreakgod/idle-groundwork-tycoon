@@ -511,7 +511,7 @@ func worker(motion: float, info: Dictionary) -> void:
 		var p := Vector2(25,-15-lift)
 		oval(p+Vector2(0,5),16,9,INK)
 		oval(p,16,9,Color("#a9b3ac"))
-		oval(p-Vector2(0,2),15,8,Color("#e1dbc4"))
+		oval(p-Vector2(0,2),15,8,Color("#d3c4a5"))
 		oval(p-Vector2(0,3),9,4,Color("#2e4242"))
 		line(Vector2(-8,-37),p+Vector2(-9,1),skin,6)
 	elif not headquarters and (game.stage_data()[2]=="pipe" or game.activity()=="drain"):
