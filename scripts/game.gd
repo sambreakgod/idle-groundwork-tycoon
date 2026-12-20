@@ -69,12 +69,16 @@ func manual(held: bool = false) -> void:
 	var tutorial_step: bool = state.tutorial == 0 or (state.tutorial == 1 and held)
 	if tutorial_step:
 		state.tutorial += 1
-	advance(production.manual(self), true, contract.base_pay(self) * catalog.balance.manual_pay)
+	var work := production.manual(self)
+	if held:
+		advance(work,true,contract.base_pay(self)*catalog.balance.manual_pay)
+	else:
+		advance(work,true,0.0,catalog.balance.tap_pay)
 	if tutorial_step:
 		checkpoint.emit()
 
-func advance(work: float, by_hand: bool, pay_per_work: float) -> void:
-	var result := contract.progress(self, work, pay_per_work)
+func advance(work: float, by_hand: bool, pay_per_work: float, action_pay: float = 0.0) -> void:
+	var result := contract.progress(self,work,pay_per_work,action_pay)
 	if result.stage:
 		if state.tutorial == 5:
 			state.tutorial = 6

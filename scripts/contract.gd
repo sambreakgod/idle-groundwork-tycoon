@@ -8,13 +8,13 @@ static func base_pay(game) -> float:
 static func pay_multiplier(game) -> float:
 	return 1.0 + game.level("pay") * 0.12
 
-static func progress(game, units: float, pay_per_work: float) -> Dictionary:
+static func progress(game, units: float, pay_per_work: float, action_pay: float = 0.0) -> Dictionary:
 	if game.state.done or units <= 0.0 or not is_finite(units):
 		return {"work": 0.0, "stage": false, "house": false, "pay": 0.0}
 	var left := float(game.stage_data()[3]) - float(game.state.work)
 	var applied := minf(left, units)
 	var multiplier := pay_multiplier(game)
-	var pay := applied * pay_per_work
+	var pay := applied * pay_per_work + action_pay
 	game.state.work += applied
 	var finished := applied >= left
 	var house_finished: bool = finished and game.state.stage + 1 == game.site_data().stages.size()

@@ -190,7 +190,7 @@ async function checkEstateSignoffs(page, seedPage, signoffs) {
     const checkpoint = await waitForSave(page, save => save.site === site && save.house === house + 1 && save.stage === 0);
     assert.equal(checkpoint.done, false);
     assert.equal(checkpoint.bonus, 0);
-    assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
+    assert.equal(checkpoint.balance, 101 + stageBonus + bonus);
   }
   await loadGame(page, true);
   const latestSite = signoffs.at(-1).site;
@@ -234,7 +234,10 @@ async function checkPreviousEstates(page, context, engine, seedPage) {
   }, image);
   assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
   await page.touchscreen.tap(180, 305);
-  await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
+  await waitForSave(page, save => save.tutorial === 1 && save.balance === 1 && Math.abs(save.work - 0.11) < 1e-8);
+  await page.touchscreen.tap(180, 305);
+  await page.touchscreen.tap(180, 305);
+  await waitForSave(page, save => save.balance === 3 && Math.abs(save.work - 0.33) < 1e-8);
   // The headless suite checks the full pacing curve. Seed a near-affordable
   // balance in this isolated browser context to exercise the real hold and
   // purchase paths without making the browser test grind for two minutes.
@@ -251,7 +254,7 @@ async function checkPreviousEstates(page, context, engine, seedPage) {
   await page.touchscreen.tap(180, 305);
   await waitForSave(page, save => save.levels.dig === 1 && (
     save.stage > purchased.stage || save.work > purchased.work
-  ));
+  ) && Math.abs(save.balance - purchased.balance - 1) < 1e-8);
   await checkDrainageInstallation(page, seedPage);
   await checkPatioInstallation(page, seedPage);
   await checkEstateSignoffs(page, seedPage, [
