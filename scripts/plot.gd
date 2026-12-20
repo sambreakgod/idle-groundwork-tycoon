@@ -251,7 +251,11 @@ func terrain(x: int, y: int, kind: String) -> void:
 	if kind in ["trench","pipe","chambers"] and not drain:
 		kind = "lawn"
 	if kind == "edged":
-		kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
+		if site == 1:
+			# Keep the new block paving warm and use separate kerbs for the finished border.
+			kind = "paving"
+		else:
+			kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
 	var uv := Rect2((index * 7 + y) % 9 * 88, ROWS.find(kind) * 50, 88,50)
 	draw_texture_rect_region(SURFACE,Rect2(p-Vector2(44,25),Vector2(88,50)),uv)
 	if channel or (kind == "pit" and (x == 0 or y == 3)):
