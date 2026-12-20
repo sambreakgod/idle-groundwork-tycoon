@@ -61,7 +61,22 @@
       ["Backfill trenches", "chambers", "graded", 5400, 520, "compact", 15, "m³ soil backfilled"],
       ["Restore the garden", "graded", "restored", 6600, 700, "finish", 40, "m² garden restored"]
     ]},
-    {"address": "12 Hawthorn Mews", "pay": 7.5, "bonus": 3400, "stages": [
+    {"address": "12 Hawthorn Mews", "street": "Hawthorn Mews", "pay": 7.5, "bonus": 3400,
+      "properties": [
+        {"name":"Pocket Terrace","number":12,"challenge":"A small square terrace with a short edge and a simple sandstone finish.","tip":"Hand work is 15% faster throughout this job.","layout":[".........","..PPPP...","..PPPP...","..PPPP...","..PPPP...","........."],"colour":"#e4b484","workload":[0.59,0.60,0.58,0.60,0.59,0.58,0.60],"quantities":[25,6,16,8,25,25,25],"manual":1.15,"signoff":260,
+          "stages_named":{"2":"Fit the square edging","5":"Lay the sandstone slabs"}},
+        {"name":"Curved Seat","number":14,"look":"curved_seat","challenge":"A rounded seating area needs cut slabs to follow its curved edging.","tip":"The concrete saw gains 30% output on edging and paving.","layout":["...PP....","..PPPP...","..PPPPP..",".PPPPPP..","..PPPPP..","...PPP..."],"colour":"#bc8697","workload":[0.86,0.86,1.10,0.87,0.91,1.14,0.93],"quantities":[45,11,29,14,45,45,45],"saw":1.30,"saw_stages":[2,5],"signoff":320,
+          "stages_named":{"2":"Set the rounded edge","5":"Cut and lay the curve"}},
+        {"name":"Wide Courtyard","number":16,"challenge":"A wide courtyard needs an even bed of aggregate right out to the edges.","tip":"The Wacker plate gains 35% output when compacting the sub-base.","layout":[".........",".PPPPPPP.",".PPPPPPP.",".PPPPPPP.",".PPPPPPP.",".PPPPPPP."],"colour":"#a3b9bd","workload":[1.02,0.98,0.93,1.06,1.22,1.00,0.94],"quantities":[62,15,34,21,62,62,62],"compactor":1.35,"compactor_stages":[4],"signoff":350,
+          "stages_named":{"4":"Compact the wide sub-base","5":"Lay the blue-grey flags"}},
+        {"name":"Split-Level Patio","number":18,"challenge":"One side sits above the other, with a stone riser between the two levels.","tip":"Crew output is 24% higher while edging and laying the two levels.","layout":[".........","..UUUU...","..UUUUP..","..UUUPPP.","..PPPPPP.","..PPPP..."],"colour":"#caa984","workload":[0.98,1.05,1.18,0.94,1.00,1.10,0.98],"quantities":[52,16,36,18,52,52,52],"crew":1.24,"crew_stages":[2,5],"signoff":380,
+          "stages_named":{"2":"Build the stone riser","5":"Pave both levels"}},
+        {"name":"Brick Garden","number":20,"look":"brick_garden","challenge":"An L-shaped patio wraps the planting area with alternating brickwork.","tip":"Crew output is 20% higher during paving and jointing.","layout":[".........","..PPP....","..PPP....","..PPP....","..PPPPPP.","..PPPPPP."],"colour":"#b8795b","workload":[0.89,0.85,1.02,0.88,0.96,1.16,1.12],"quantities":[41,10,32,13,41,41,41],"crew":1.20,"crew_stages":[5,6],"signoff":400,
+          "stages_named":{"5":"Lay the alternating brickwork","6":"Brush in the brick joints"}},
+        {"name":"Dining Terrace","number":22,"challenge":"A broad terrace with two wings needs the biggest aggregate delivery.","tip":"Dumpers gain 28% output while spreading Type 1 aggregate.","layout":["..PPPPP..",".PPPPPPP.",".PPPPPPP.",".PPPPPPP.",".PP...PP.",".PP...PP."],"colour":"#b0aba3","workload":[1.06,1.05,1.02,1.24,1.08,1.08,0.97],"quantities":[68,19,40,25,68,68,68],"dumper":1.28,"dumper_stages":[3],"signoff":440,
+          "stages_named":{"3":"Supply both terrace wings","5":"Lay the dining terrace slabs"}}
+      ],
+      "stages": [
       ["Remove existing turf", "lawn", "turf_cut", 6200, 620, "clear", 54, "m² turf lifted"],
       ["Excavate to formation level", "turf_cut", "formation", 7800, 780, "excavate", 14, "m³ soil excavated"],
       ["Install edging", "formation", "patio_edge", 8300, 825, "pave", 31, "m edging installed"],

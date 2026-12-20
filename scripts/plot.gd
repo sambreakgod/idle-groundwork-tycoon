@@ -20,6 +20,10 @@ const DRIVEWAY_ROWS := {
 var house_index := -1
 var property_look := ""
 var visual_house := -1
+var patio_levels := {}
+var patio_colour := Color.WHITE
+const PATIO_DIRECTIONS := [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
+const PATIO_CORNERS := [Vector2(0,-23),Vector2(42,0),Vector2(0,23),Vector2(-42,0)]
 var drainage_links := {}
 var chamber_cells: Array[Vector2i] = []
 var closeup := false
@@ -55,11 +59,17 @@ func update_plot(game) -> void:
 		completed = -1
 		cells.clear()
 		sections.clear()
+		read_patio_layout(property.get("layout",[]))
+		patio_colour = Color(property.get("colour","#e4b484"))
 		drainage_links = property.get("links",{})
 		chamber_cells.assign(property.get("chamber_cells",[]))
 		if not drainage_links.is_empty():
 			# Preserve the order in which the runs were laid out in the brief.
 			cells.assign(chamber_cells if after == "chambers" else drainage_links.keys())
+		elif not patio_levels.is_empty():
+			for cell: Vector2i in patio_levels:
+				if after != "patio_edge" or patio_has_edging(cell):
+					cells.append(cell)
 		else:
 			add_surface_cells()
 		for index in range(cells.size()):
@@ -69,8 +79,108 @@ func update_plot(game) -> void:
 		return
 	completed = count
 	var work_cell := cells[mini(count,cells.size()-1)]
-	target = iso(work_cell.x,work_cell.y)+Vector2(0,23)
+	var elevation: int = 0 if after in ["turf_cut","formation"] else patio_levels.get(work_cell,0)
+	target = iso(work_cell.x,work_cell.y)+Vector2(0,23-elevation)
 	queue_redraw()
+
+func read_patio_layout(rows: Array) -> void:
+	patio_levels.clear()
+	for row in range(rows.size()):
+		var pattern: String = rows[row]
+		for column in range(pattern.length()):
+			var x := column if row%2 == 0 else pattern.length()-1-column
+			if pattern[x] != ".":
+				patio_levels[Vector2i(x,row+3)] = 22 if pattern[x] == "U" else 0
+
+func patio_has_edging(cell: Vector2i) -> bool:
+	for direction: Vector2i in PATIO_DIRECTIONS:
+		if patio_levels.get(cell+direction,-1) < patio_levels[cell]:
+			return true
+	return false
+
+func draw_patio() -> void:
+	var footprint := patio_levels.keys()
+	footprint.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return a.x+a.y < b.x+b.y)
+	for cell: Vector2i in footprint:
+		var surface := surface_at(cell)
+		if surface == "lawn":
+			continue
+		var edged := surface not in ["turf_cut","formation"]
+		var elevation: float = patio_levels[cell] if edged else 0.0
+		var centre := iso(cell.x,cell.y)+Vector2(0,23-elevation)
+		if elevation > 0.0:
+			draw_patio_riser(cell,centre,elevation)
+		if surface in ["slabs","patio_done"]:
+			draw_patio_slab(cell,centre,surface == "patio_done")
+		else:
+			draw_set_transform(Vector2(0,-elevation))
+			terrain(cell.x,cell.y,PATIO_BASE[surface])
+			draw_set_transform(Vector2.ZERO)
+			if surface in ["patio_type1","patio_rolled"]:
+				draw_patio_aggregate(cell,centre,surface == "patio_rolled")
+		if edged:
+			for index in range(PATIO_DIRECTIONS.size()):
+				var height: int = patio_levels.get(cell+PATIO_DIRECTIONS[index],-1)
+				if height < int(elevation):
+					var a: Vector2 = centre+PATIO_CORNERS[index]
+					var b: Vector2 = centre+PATIO_CORNERS[(index+1)%4]
+					line(a,b,Color("#695345"),8)
+					line(a-Vector2(0,2),b-Vector2(0,2),Color("#e6c59a"),4)
+	if after == "patio_done":
+		if property_look == "curved_seat" and completed == cells.size():
+			draw_patio_bench()
+		for index in [0,cells.size()-1]:
+			var cell := cells[index]
+			if surface_at(cell) == "patio_done":
+				draw_flower_pot(iso(cell.x,cell.y)+Vector2(0,23-patio_levels[cell]),Color("#ef9cb3"))
+
+func draw_patio_bench() -> void:
+	# A curved timber seat follows the finished edge of the seating terrace.
+	var centre := iso(3.8,4.0)+Vector2(-23,18)
+	oval(centre+Vector2(7,4),45,13,Color("#49352d66"))
+	var arc := PackedVector2Array()
+	for index in range(7):
+		var x := index*12.0-36.0
+		arc.append(centre+Vector2(x,absf(x)*absf(x)/155.0-20.0))
+	for index in [0,3,6]:
+		line(arc[index]+Vector2(0,3),arc[index]+Vector2(1,20),Color("#634637"),7)
+		line(arc[index]+Vector2(1,-17),arc[index]+Vector2(0,1),Color("#724c35"),5)
+	draw_polyline(arc,Color("#583d31"),16,true)
+	draw_polyline(arc,Color("#c48655"),11,true)
+	for point: Vector2 in arc:
+		line(point+Vector2(0,-5),point+Vector2(0,4),Color("#8f593c"),2)
+	var back := PackedVector2Array()
+	for point: Vector2 in arc:
+		back.append(point-Vector2(1,16))
+	draw_polyline(back,Color("#713d35"),9,true)
+	draw_polyline(back,Color("#e2a773"),6,true)
+
+func draw_patio_riser(cell: Vector2i, centre: Vector2, elevation: float) -> void:
+	for index in [1,2]:
+		var below: int = patio_levels.get(cell+PATIO_DIRECTIONS[index],0)
+		if below >= elevation:
+			continue
+		var a: Vector2 = centre+PATIO_CORNERS[index]
+		var b: Vector2 = centre+PATIO_CORNERS[index+1]
+		var drop := elevation-below
+		poly([[a.x,a.y],[b.x,b.y],[b.x,b.y+drop],[a.x,a.y+drop]],Color("#9c816c"),INK,2)
+		line(a+Vector2(0,drop/2.0),b+Vector2(0,drop/2.0),Color("#ccb49a"),2)
+
+func draw_patio_aggregate(cell: Vector2i, centre: Vector2, compacted: bool) -> void:
+	for index in range(4):
+		var p := centre+Vector2(7*index-12,(cell.x*3+cell.y*5+index*7)%13-6)
+		oval(p,2.6 if compacted else 4,1.5 if compacted else 2.5,Color("#b8afa1"))
+
+func draw_patio_slab(cell: Vector2i, centre: Vector2, finished: bool) -> void:
+	diamond(centre,42,23,Color("#69594e"))
+	var tint := patio_colour.lightened(0.10) if (cell.x+cell.y)%3==0 else patio_colour
+	diamond(centre,39,20,tint)
+	line(centre+Vector2(-34,-1),centre+Vector2(0,-19),tint.lightened(0.22),2)
+	if property_look == "brick_garden":
+		var seam := Vector2(25,14) if (cell.x+cell.y)%2==0 else Vector2(-25,14)
+		line(centre-seam,centre+seam,Color("#865244"),2.5)
+	if finished:
+		line(centre+Vector2(-33,2),centre+Vector2(0,20),tint.lightened(0.14),1.5)
 
 func add_surface_cells() -> void:
 	# Snake across adjacent rows so the worker follows the leading edge.
@@ -147,6 +257,8 @@ func _draw() -> void:
 		draw_house()
 	if not drainage_links.is_empty():
 		draw_drainage()
+	elif not patio_levels.is_empty():
+		draw_patio()
 	else:
 		draw_surface()
 	if house_index >= 0:
@@ -306,7 +418,7 @@ func draw_finished_extension() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func terrain(x: int, y: int, kind: String) -> void:
-	if kind in PATIO or kind in EXTENSION:
+	if kind in EXTENSION:
 		draw_extension_tile(x, y, kind)
 		return
 	var p := iso(x,y) + Vector2(0,23)
@@ -349,9 +461,9 @@ func terrain(x: int, y: int, kind: String) -> void:
 					oval(tip,4,4,GOLD)
 
 
-const PATIO := {
+const PATIO_BASE := {
 	"turf_cut":"earth", "formation":"pit", "patio_edge":"pit",
-	"patio_type1":"gravel", "patio_rolled":"compacted", "slabs":"flagstones", "patio_done":"flagstones",
+	"patio_type1":"gravel", "patio_rolled":"compacted",
 }
 const EXTENSION := {
 	"set_out":"earth", "footings":"earth", "concrete_footings":"earth", "blocks":"earth",
@@ -359,24 +471,9 @@ const EXTENSION := {
 }
 
 func draw_extension_tile(x: int, y: int, kind: String) -> void:
-	var patio := kind in PATIO
 	var inside := x in range(1,8) and y in range(4,8)
 	var edge := inside and (x in [1,7] or y in [4,7])
 	var p := iso(x,y) + Vector2(0,23)
-	if patio:
-		terrain(x,y,PATIO[kind] if inside else "lawn")
-		if edge and kind in ["patio_edge","patio_type1","patio_rolled","slabs","patio_done"]:
-			var along := Vector2(38,21) if y in [4,7] else Vector2(-38,21)
-			line(p-along*0.5,p+along*0.5,INK,10)
-			line(p-along*0.5,p+along*0.5,Color("#d8c5a9"),6)
-		if inside and kind == "patio_done":
-			line(p-Vector2(21,11),p+Vector2(21,11),Color("#faf1ca"),2)
-			if x in [2,6] and y == 6:
-				oval(p,15,6,Color("#a05038"))
-				oval(p-Vector2(0,9),14,8,GRASS)
-				for offset in [-8,0,8]:
-					oval(p+Vector2(offset,-15),5,5,Color("#f9a06d"))
-		return
 	terrain(x,y,EXTENSION[kind] if inside else "lawn")
 	if kind == "set_out" and edge:
 		var along := Vector2(42,23) if y in [4,7] else Vector2(-42,23)
