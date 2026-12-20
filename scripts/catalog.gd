@@ -11,10 +11,12 @@ static func load_contracts() -> Dictionary:
 		for stage_index in range(stages.size()):
 			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
 		for property: Dictionary in data.playable[index].get("properties", []):
-			for source in ["manual","crew","barrow","dumper","compactor"]:
+			for source in ["manual","crew","barrow","dumper","compactor","excavation","handler"]:
 				var key: String = source+"_stages"
 				if property.has(key):
 					property[key] = property[key].map(func(stage: float) -> int: return int(stage))
+			if property.has("runs"):
+				load_drainage_layout(property)
 			var quantities: Array = property.get("quantities",[])
 			var property_stages := stages.duplicate(true)
 			for stage_index in range(stages.size()):
@@ -25,6 +27,28 @@ static func load_contracts() -> Dictionary:
 				stage[6] = quantities[stage_index] if not quantities.is_empty() else maxf(1.0,roundf(stage[6]*factor))
 			property.stages = property_stages
 	return data
+
+static func load_drainage_layout(property: Dictionary) -> void:
+	var links := {}
+	for run: Array in property.runs:
+		var point := Vector2i(int(run[0]),int(run[1]))
+		var end := Vector2i(int(run[2]),int(run[3]))
+		var direction := (end-point).sign()
+		if not links.has(point):
+			links[point] = []
+		while point != end:
+			var next := point+direction
+			if not links.has(next):
+				links[next] = []
+			if next not in links[point]:
+				links[point].append(next)
+				links[next].append(point)
+			point = next
+	property.links = links
+	var chambers: Array[Vector2i] = []
+	for cell: Array in property.chambers:
+		chambers.append(Vector2i(int(cell[0]),int(cell[1])))
+	property.chamber_cells = chambers
 
 static var upgrades: Array = read_json("upgrades")
 static var trades: Array = upgrades.filter(func(item: Dictionary) -> bool: return item.scope == "crew")

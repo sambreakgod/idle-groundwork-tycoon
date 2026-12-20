@@ -26,6 +26,7 @@ func run() -> void:
 	test_campaign()
 	test_properties()
 	test_driveways()
+	test_drainage()
 	test_shop()
 	test_offline()
 	test_events()
@@ -173,6 +174,50 @@ func test_driveways() -> void:
 	plot.free()
 	check(game.state.done and game.signed_off_houses(0) == 6 and Game.contract.progress(game,1,0).pay == 0,
 		"Completing Rowan Close preserves earlier sign-offs and never repeats its own payouts")
+
+func test_drainage() -> void:
+	var game := Game.new()
+	game.state.site = 2
+	var properties: Array = game.site_data().properties
+	check(properties.size() == 6,"Garden Drainage has six property briefs")
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	var previous_routes := []
+	for house in range(properties.size()):
+		var property: Dictionary = properties[house]
+		plot.house_index = house
+		game.state.stage = 1
+		game.state.work = game.stage_data()[3]*0.6
+		plot.update_plot(game)
+		check(plot.completed > 0 and plot.completed < plot.cells.size() and plot.cells not in previous_routes,
+			"Drainage property %d has its own route and installs pipes in sections" % (house+1))
+		previous_routes.append(plot.cells.duplicate())
+		check(plot.surface_at(plot.cells[0]) == "pipe" and plot.surface_at(plot.cells[-1]) == "trench",
+			"An active pipe run shows installed pipe and an open trench ahead")
+		game.state.stage = 2
+		game.state.work = game.stage_data()[3]*0.6
+		plot.update_plot(game)
+		var chamber: Vector2i = plot.cells[0]
+		check(plot.cells.size() == int(game.stage_data()[6]) and chamber in property.links and
+			plot.surface_at(chamber) == ("chambers" if plot.completed > 0 else "pipe"),
+			"Chamber progress is tied to marked access points on the route")
+		game.state.stage = 4
+		game.state.work = game.stage_data()[3]-0.01
+		var result: Dictionary = Game.contract.progress(game,1,0)
+		check(result.house and game.signed_off_houses(2) == house+1 and is_equal_approx(result.pay,
+			float(property.signoff)+700.0*Game.catalog.balance.stage_bonus+(game.state.bonus if game.state.done else 0.0)),
+			"Drainage property %d pays its sign-off reward" % (house+1))
+	plot.free()
+	check(game.state.done and Game.contract.progress(game,1,0).pay == 0,"Drainage sign-offs never pay twice")
+	game.state = Game.save_store.fresh()
+	game.state.site = 2
+	game.state.house = 1
+	check(is_equal_approx(game.property_output("manual"),1.24),"Side Passage gives hand work its advertised boost")
+	game.state.house = 4
+	check(is_equal_approx(game.production.machine_power(game,item("excavator"),game.activity()),35*1.20*1.25),
+		"Heavy Clay gives excavators their advertised boost")
+	game.state.stage = 2
+	check(is_equal_approx(game.production.machine_power(game,item("excavator"),game.activity()),35),
+		"The Heavy Clay excavation bonus ends before inspection chambers")
 
 func test_shop() -> void:
 	var game := Game.new()
@@ -408,6 +453,9 @@ func test_pacing() -> void:
 		if site == 1:
 			print("First Driveway sign-off in minutes: ",first_house/60.0)
 			check(first_house > 0 and first_house < 120*60,"Short Drive signs off at least 29 minutes earlier than the old run")
+		if site == 2:
+			print("First Drainage sign-off in minutes: ",first_house/60.0)
+			check(first_house > 0 and first_house < 360*60,"Short Outfall signs off at least an hour sooner")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:

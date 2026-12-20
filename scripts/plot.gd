@@ -19,6 +19,9 @@ const DRIVEWAY_ROWS := {
 
 var house_index := -1
 var property_look := ""
+var visual_house := -1
+var drainage_links := {}
+var chamber_cells: Array[Vector2i] = []
 var closeup := false
 var target := Vector2.ZERO
 var site := -1
@@ -35,14 +38,16 @@ func _ready() -> void:
 
 func update_plot(game) -> void:
 	var house: int = game.state.house if house_index < 0 else house_index
-	var look: String = game.catalog.property_at(game.state.site,house).get("look","")
+	var property: Dictionary = game.catalog.property_at(game.state.site,house)
+	var look: String = property.get("look","")
 	var stages: Array = game.catalog.stages_at(game.state.site,house)
 	var current: bool = house_index < 0 or house_index == game.state.house
 	var complete: bool = game.state.done or (house_index >= 0 and house_index < game.state.house)
 	var stage: Array = game.stage_data() if current else stages[-1 if complete else 0]
 	var fill := 1.0 if complete else (float(game.state.work) / float(stage[3]) if current else 0.0)
 	extension_finished = stage[2] == "extension_done" and complete
-	if after != stage[2] or site != game.state.site or before != stage[1] or property_look != look:
+	if after != stage[2] or site != game.state.site or before != stage[1] or visual_house != house:
+		visual_house = house
 		property_look = look
 		site = game.state.site
 		before = stage[1]
@@ -50,24 +55,15 @@ func update_plot(game) -> void:
 		completed = -1
 		cells.clear()
 		sections.clear()
-		# Snake across adjacent rows so the worker follows the leading edge.
-		var rows: Array = DRIVEWAY_ROWS.get(property_look,[])
-		for y in range(3,9):
-			for col in range(9):
-				var x := col if y%2 else 8-col
-				if not rows.is_empty() and (x < rows[y-3][0] or x > rows[y-3][1]):
-					continue
-				if after in ["trench","pipe","chambers"] and y not in [4,7]:
-					continue
-				if after == "chambers" and x not in [1,4,7]:
-					continue
-				if site >= 3 and after not in ["earth"] and (x not in range(1,8) or y not in range(4,8)):
-					continue
-				if after in ["set_out","footings","concrete_footings","blocks"] and x not in [1,7] and y not in [4,7]:
-					continue
-				var cell := Vector2i(x,y)
-				sections[cell] = cells.size()
-				cells.append(cell)
+		drainage_links = property.get("links",{})
+		chamber_cells.assign(property.get("chamber_cells",[]))
+		if not drainage_links.is_empty():
+			# Preserve the order in which the runs were laid out in the brief.
+			cells.assign(chamber_cells if after == "chambers" else drainage_links.keys())
+		else:
+			add_surface_cells()
+		for index in range(cells.size()):
+			sections[cells[index]] = index
 	var count := floori(fill * cells.size())
 	if count == completed:
 		return
@@ -75,6 +71,69 @@ func update_plot(game) -> void:
 	var work_cell := cells[mini(count,cells.size()-1)]
 	target = iso(work_cell.x,work_cell.y)+Vector2(0,23)
 	queue_redraw()
+
+func add_surface_cells() -> void:
+	# Snake across adjacent rows so the worker follows the leading edge.
+	var rows: Array = DRIVEWAY_ROWS.get(property_look,[])
+	for y in range(3,9):
+		for col in range(9):
+			var x := col if y%2 else 8-col
+			if not rows.is_empty() and (x < rows[y-3][0] or x > rows[y-3][1]):
+				continue
+			if site >= 3 and after != "earth" and (x not in range(1,8) or y not in range(4,8)):
+				continue
+			if after in ["set_out","footings","concrete_footings","blocks"] and x not in [1,7] and y not in [4,7]:
+				continue
+			cells.append(Vector2i(x,y))
+
+func surface_at(cell: Vector2i) -> String:
+	var rank: int = sections.get(cell,cells.size())
+	return after if rank < completed else before
+
+func draw_drainage() -> void:
+	# Draw the trench at the work front, then pipes, then the taller chambers.
+	# Separate passes keep chamber rims above connecting pipework.
+	var channels: Array = drainage_links.keys()
+	channels.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x+a.y < b.x+b.y)
+	for cell: Vector2i in channels:
+		var surface := surface_at(cell)
+		if surface == "lawn":
+			continue
+		terrain(cell.x,cell.y,surface)
+		var centre := iso(cell.x,cell.y)+Vector2(0,23)
+		if surface in ["trench","pipe","chambers"]:
+			for next: Vector2i in drainage_links[cell]:
+				var tip := centre.lerp(iso(next.x,next.y)+Vector2(0,23),0.5)
+				line(centre,tip,Color("#693e30"),32)
+				line(centre,tip,Color("#3b2b34"),23)
+		if surface in ["pipe","chambers"]:
+			for next: Vector2i in drainage_links[cell]:
+				var tip := centre.lerp(iso(next.x,next.y)+Vector2(0,23),0.5)
+				var socket := centre.lerp(tip,0.7)
+				var across := (tip-centre).normalized().orthogonal()*6
+				line(centre,tip,Color("#9d391d"),19)
+				line(centre-Vector2(0,2),tip-Vector2(0,2),Color("#ff741f"),14)
+				line(centre-Vector2(0,6),tip-Vector2(0,6),Color("#ffba60"),4)
+				line(socket-across,socket+across,Color("#ba461e"),5)
+	for cell: Vector2i in chamber_cells:
+		var centre := iso(cell.x,cell.y)+Vector2(0,23)
+		match surface_at(cell):
+			"chambers":
+				open_chamber(centre)
+			"graded","restored":
+				oval(centre,18,11,INK)
+				oval(centre-Vector2(0,2),16,9,Color("#82918a"))
+				oval(centre-Vector2(0,3),13,7,Color("#394e4e"))
+				for x in range(-1,2):
+					line(centre+Vector2(x*6,-8),centre+Vector2(x*6,3),Color("#9faeaa"),1.8)
+
+func open_chamber(p: Vector2) -> void:
+	oval(p+Vector2(8,3),23,13,Color("#30292388"))
+	for height in [2,8,14,20]:
+		oval(p-Vector2(0,height),22,13,Color("#a9b3ac") if height%4 == 0 else Color("#859993"))
+	oval(p-Vector2(0,22),22,13,Color("#e1dbc4"))
+	oval(p-Vector2(0,23),15,9,Color("#2e4242"))
+	line(p+Vector2(-10,-21),p+Vector2(7,-29),Color("#67817c"),2)
 
 func _draw() -> void:
 	if site < 0:
@@ -86,6 +145,19 @@ func _draw() -> void:
 		if closeup:
 			draw_closeup_access()
 		draw_house()
+	if not drainage_links.is_empty():
+		draw_drainage()
+	else:
+		draw_surface()
+	if house_index >= 0:
+		if site == 1:
+			draw_driveway_details()
+		else:
+			draw_property_details()
+	if house_index >= 0 and extension_finished and not closeup:
+		draw_finished_extension()
+
+func draw_surface() -> void:
 	for y in range(3,9):
 		for x in range(9):
 			var rank: int = sections.get(Vector2i(x,y),cells.size())
@@ -96,13 +168,7 @@ func _draw() -> void:
 			var perimeter_stage := after in ["set_out","footings","concrete_footings","blocks"]
 			var surface := after if rank < completed or (site >= 3 and (not on_plot or (perimeter_stage and adjacent))) else before
 			terrain(x,y,surface)
-	if house_index >= 0:
-		if site == 1:
-			draw_driveway_details()
-		else:
-			draw_property_details()
-	if house_index >= 0 and extension_finished and not closeup:
-		draw_finished_extension()
+
 
 func draw_driveway_details() -> void:
 	# The work area has a recognisable boundary before and after paving.
@@ -246,10 +312,6 @@ func terrain(x: int, y: int, kind: String) -> void:
 	var p := iso(x,y) + Vector2(0,23)
 	var index := x + y * 9
 	var variation := (x * 19 + y * 47 + x*y*11) % 31
-	var drain := y == 4 or y == 7
-	var channel := kind in ["trench","pipe","chambers"] and drain
-	if kind in ["trench","pipe","chambers"] and not drain:
-		kind = "lawn"
 	if kind == "edged":
 		if site == 1:
 			# Keep the new block paving warm and use separate kerbs for the finished border.
@@ -258,29 +320,11 @@ func terrain(x: int, y: int, kind: String) -> void:
 			kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
 	var uv := Rect2((index * 7 + y) % 9 * 88, ROWS.find(kind) * 50, 88,50)
 	draw_texture_rect_region(SURFACE,Rect2(p-Vector2(44,25),Vector2(88,50)),uv)
-	if channel or (kind == "pit" and (x == 0 or y == 3)):
+	if kind == "pit":
 		for side in [-1,1]:
-			if not channel and ((side == 1 and y != 3) or (side == -1 and x != 0)):
-				continue
-			poly([[p.x,p.y-23],[p.x+42*side,p.y],[p.x+35*side,p.y+7],[p.x,p.y-13]],Color("#492d2c"))
-			line(p-Vector2(0,22),p+Vector2(42*side,1),Color("#c98648"),3)
-	if channel and kind != "trench":
-		var a := p - Vector2(22,11)
-		var b := p + Vector2(22,13)
-		line(a,b,Color("#713426"),20)
-		line(a,b,Color("#ff7025"),16)
-		line(a-Vector2(0,4),b-Vector2(0,4),Color("#ffc25b"),4)
-		line(p+Vector2(-4,8),p+Vector2(5,-8),Color("#ac4720"),5)
-		if kind == "chambers" and x in [1,4,7]:
-			for h in [1,5,9,13]:
-				oval(p-Vector2(0,h),24,13,INK if h==1 else Color("#8e9296"))
-			oval(p-Vector2(0,14),24,13,Color("#dfd9c7"))
-			oval(p-Vector2(0,14),16,8,Color("#393841"))
-	if kind == "restored" and drain and x in [1,4,7]:
-		oval(p,18,10,INK)
-		oval(p-Vector2(0,2),16,8,STEEL)
-		for n in range(-1,2):
-			line(p+Vector2(-8,n*3-2),p+Vector2(8,n*3-2),Color("#93a0a4"),1.5)
+			if (side == 1 and y == 3) or (side == -1 and x == 0):
+				poly([[p.x,p.y-23],[p.x+42*side,p.y],[p.x+35*side,p.y+7],[p.x,p.y-13]],Color("#492d2c"))
+				line(p-Vector2(0,22),p+Vector2(42*side,1),Color("#c98648"),3)
 	if kind == "rubbish":
 		if variation % 5 == 0:
 			oval(p,23,9,Color("#46543e"))

@@ -39,12 +39,27 @@
       ["Lay the block paving", "compacted", "paving", 1600, 215, "pave", 45, "m² block paving laid"],
       ["Finish the edging", "paving", "edged", 1800, 240, "finish", 26, "m edging finished"]
     ]},
-    {"address": "42 Foxglove Road", "pay": 6.5, "bonus": 2200, "stages": [
-      ["Excavate trenches", "lawn", "trench", 2800, 270, "", 18, "m³ soil excavated"],
-      ["Lay drainage pipes", "trench", "pipe", 3450, 350, "", 27, "m drainage laid"],
-      ["Fit inspection chambers", "pipe", "chambers", 4300, 430, "", 6, "chambers installed"],
-      ["Backfill trenches", "chambers", "graded", 5400, 520, "", 15, "m³ soil backfilled"],
-      ["Restore the garden", "graded", "restored", 6600, 700, "", 40, "m² garden restored"]
+    {"address": "42 Foxglove Road", "street": "Foxglove Road", "pay": 6.5, "bonus": 2200,
+      "properties": [
+        {"name":"Short Outfall","number":42,"challenge":"One short trench leads to a single inspection chamber.","tip":"A small dig and a short pipe run make this the quickest sign-off.","workload":[0.60,0.55,0.45,0.58,0.64],"quantities":[8,12,1,7,24],"runs":[[2,5,6,5]],"chambers":[[6,5]],"signoff":150,
+          "stages_named":{"0":"Dig the short trench","1":"Connect the outfall","2":"Fit the outfall chamber"}},
+        {"name":"Side Passage","number":44,"challenge":"A narrow side passage turns a corner before reaching the back garden.","tip":"Hand work is 24% faster while digging and laying pipes.","workload":[0.91,0.90,0.76,0.88,0.89],"quantities":[13,22,2,11,32],"runs":[[1,4,7,4],[7,4,7,7]],"chambers":[[1,4],[7,7]],"manual":1.24,"manual_stages":[0,1],"signoff":175,
+          "stages_named":{"0":"Dig the side passage","1":"Lay pipe around the bend"}},
+        {"name":"Long Run","number":46,"challenge":"A long boundary trench needs extra pipe and two end connections.","tip":"Crew output is 22% higher while laying pipe.","workload":[0.97,1.19,0.84,0.96,0.89],"quantities":[18,34,3,16,37],"runs":[[0,6,8,6],[0,6,0,4],[8,6,8,8]],"chambers":[[0,4],[4,6],[8,8]],"crew":1.22,"crew_stages":[1],"signoff":190,
+          "stages_named":{"1":"Lay the boundary run"}},
+        {"name":"Junction Garden","number":48,"challenge":"Two trench lines cross and several inspection chambers must be lined up.","tip":"Crew output is 28% higher while fitting inspection chambers.","workload":[0.89,0.93,1.23,0.90,0.94],"quantities":[16,28,4,14,39],"runs":[[1,5,7,5],[4,5,4,3],[4,5,4,8]],"chambers":[[1,5],[4,3],[4,5],[7,5]],"crew":1.28,"crew_stages":[2],"signoff":205,
+          "stages_named":{"2":"Set the junction chambers"}},
+        {"name":"Heavy Clay","number":50,"challenge":"A deep trench through clay takes longer to dig and refill.","tip":"Excavators gain 25% output during the clay dig.","workload":[1.26,0.88,0.87,1.18,0.96],"quantities":[24,30,3,20,40],"runs":[[1,4,7,4],[7,4,7,7],[7,7,2,7]],"chambers":[[1,4],[7,4],[2,7]],"excavation":1.25,"excavation_stages":[0],"signoff":220,
+          "stages_named":{"0":"Excavate the heavy clay","3":"Backfill the deep run"}},
+        {"name":"Twin Branches","number":52,"challenge":"Two garden branches feed a main run with five access points.","tip":"The telehandler gains 25% output while fitting the chambers.","workload":[1.03,1.14,1.17,1.04,1.01],"quantities":[23,37,5,20,48],"runs":[[0,5,8,5],[2,5,2,8],[6,5,6,8]],"chambers":[[0,5],[2,8],[4,5],[6,8],[8,5]],"handler":1.25,"handler_stages":[2],"signoff":240,
+          "stages_named":{"1":"Connect both garden branches","2":"Fit the five access chambers"}}
+      ],
+      "stages": [
+      ["Excavate trenches", "lawn", "trench", 2800, 270, "excavate", 18, "m³ soil excavated"],
+      ["Lay drainage pipes", "trench", "pipe", 3450, 350, "drain", 27, "m drainage laid"],
+      ["Fit inspection chambers", "pipe", "chambers", 4300, 430, "chamber", 6, "chambers installed"],
+      ["Backfill trenches", "chambers", "graded", 5400, 520, "compact", 15, "m³ soil backfilled"],
+      ["Restore the garden", "graded", "restored", 6600, 700, "finish", 40, "m² garden restored"]
     ]},
     {"address": "12 Hawthorn Mews", "pay": 7.5, "bonus": 3400, "stages": [
       ["Remove existing turf", "lawn", "turf_cut", 6200, 620, "clear", 54, "m² turf lifted"],

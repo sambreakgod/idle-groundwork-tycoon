@@ -94,6 +94,45 @@ async function holdSite(page, context, engine) {
   }
 }
 
+async function countWorksiteColour(page, colour) {
+  const screenshot = (await page.screenshot()).toString('base64');
+  return page.evaluate(async ({ screenshot, colour }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${screenshot}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(20, 390, 350, 260).data;
+    let count = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (colour.every((value, channel) => Math.abs(value - pixels[index + channel]) < 4)) count++;
+    }
+    return count;
+  }, { screenshot, colour });
+}
+
+async function checkDrainageInstallation(page, seedPage) {
+  for (const house of [0, 1]) {
+    for (const [stage, colour] of [[1, [255,116,31]], [2, [225,219,196]]]) {
+      await page.goto(seedPage);
+      await savedGame(page, { site: 2, house, stage, work: 0.9999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
+      await loadGame(page);
+      await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage);
+      await page.touchscreen.tap(341, 70); // Close-up
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const before = await countWorksiteColour(page, colour);
+      await page.touchscreen.tap(180, 305);
+      await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage + 1);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const after = await countWorksiteColour(page, colour);
+      assert.ok(after > before + 6, `House ${house + 1} should draw an installed ${stage === 1 ? 'pipe section' : 'chamber'} (${before} → ${after} pixels)`);
+    }
+  }
+}
+
 async function checkMobile(engine, device) {
   const options = engine === chromium ? {
     executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
@@ -174,16 +213,19 @@ async function checkMobile(engine, device) {
     await waitForSave(page, save => save.levels.dig === 1 && (
       save.stage > purchased.stage || save.work > purchased.work
     ));
+    await checkDrainageInstallation(page, seedPage);
     const signoffs = [
       { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
       { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
       { site: 1, house: 0, stage: 4, stageBonus: 72, bonus: 40 },
       { site: 1, house: 1, stage: 4, stageBonus: 72, bonus: 55 },
+      { site: 2, house: 0, stage: 4, stageBonus: 210, bonus: 150 },
+      { site: 2, house: 1, stage: 4, stageBonus: 210, bonus: 175 },
     ];
     for (const { site, house, stage, stageBonus, bonus } of signoffs) {
       await page.goto(seedPage);
       // Start in the final few units and use real touch to trigger sign-off.
-      await savedGame(page, { site, house, stage, work: 0.999999, stage_workload: 1, balance: 100 });
+      await savedGame(page, { site, house, stage, work: 0.9999999, stage_workload: 1, balance: 100 });
       await loadGame(page);
       await waitForSave(page, save => save.site === site && save.house === house && save.stage === stage && save.balance === 100);
       await page.touchscreen.tap(180, 305);
@@ -193,7 +235,7 @@ async function checkMobile(engine, device) {
       assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
     }
     await loadGame(page, true);
-    await waitForSave(page, save => save.site === 1 && save.house === 2 && save.stage === 0);
+    await waitForSave(page, save => save.site === 2 && save.house === 2 && save.stage === 0);
     for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(({ width, height }) => {
@@ -205,7 +247,7 @@ async function checkMobile(engine, device) {
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, Garden Clearance and Driveway sign-offs, reload and portrait resize passed`);
+    console.log(`${engine.name()}: touch, sustained work, purchase, visible drainage installation and all three estates’ sign-offs, reload and portrait resize passed`);
   } finally {
     await browser.close();
   }
