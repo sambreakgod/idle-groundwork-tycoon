@@ -7,6 +7,7 @@ const GOALS := [
 	["Earn £10,000 in contract revenue", 10000],
 	["Own five fleet vehicles", 5],
 	["Upgrade headquarters", 1],
+	["Paint the first parking bay", 1],
 ]
 
 static func progress(game) -> Array:
@@ -20,6 +21,7 @@ static func progress(game) -> Array:
 		int(game.state.revenue),
 		game.machine_count(),
 		int(game.state.hq),
+		int(game.catalog.contracts.playable.size() > 5 and game.signed_off_houses(5) > 0),
 	]
 
 static func multiplier(game) -> float:

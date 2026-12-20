@@ -8,11 +8,22 @@ const LOTS := [
 	Vector2(235, 1080), Vector2(767, 1200)
 ]
 
+const PARK_LOTS := [
+	Vector2(255,325),Vector2(750,402),
+	Vector2(244,699),Vector2(746,776),
+	Vector2(243,1078),Vector2(738,1155)
+]
+var commercial := false
+var parking_zones: Array = []
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	show_behind_parent = true
 
 func _draw() -> void:
+	if commercial:
+		draw_car_park()
+		return
 	var route := PackedVector2Array()
 	for n in range(79):
 		var y := n * 24.0 - 200.0
@@ -57,6 +68,68 @@ func _draw() -> void:
 				line(drain+Vector2(2,3+n*4),drain+Vector2(8,3+n*4),Color("#6e7b7b"),1.1)
 	parked_car(Vector2(538,480), Color("#b3573f"))
 	parked_car(Vector2(461,1097),Color("#286985"))
+
+func draw_car_park() -> void:
+	# Six work zones branch off a shared haul road inside a secured compound.
+	poly([[21,171],[973,126],[989,1353],[45,1409]],Color("#8c8a704d"),Color("#5a6656"),4)
+	poly([[60,174],[948,142],[952,1336],[63,1387]],Color("#a19c7867"))
+	var route := PackedVector2Array([Vector2(502,174),Vector2(508,480),
+		Vector2(488,829),Vector2(503,1193),Vector2(529,1670)])
+	draw_polyline(route,Color("#706a56"),137,true)
+	draw_polyline(route,Color("#b9ac8e"),125,true)
+	draw_polyline(route,Color("#555c59"),100,true)
+	for index in range(30):
+		var p := Vector2(489+sin(index*0.65)*12,198+index*48)
+		line(p,p+Vector2(7,15),Color("#c4bb914e"),3)
+	for index in range(PARK_LOTS.size()):
+		var centre: Vector2 = PARK_LOTS[index]
+		var side := -1 if index%2 == 0 else 1
+		var apron := parking_apron(index,side)
+		var junction := Vector2(501+side*36,apron.y+22)
+		line(junction,apron,Color("#b9ac8e"),51)
+		line(junction,apron,Color("#555c59"),40)
+		line(junction+Vector2(0,-15),apron+Vector2(0,-15),Color("#bcbcb0"),2)
+		var light := Vector2(500+side*77,centre.y-28)
+		oval(light+Vector2(14,5),23,8,Color("#172b325c"))
+		line(light,light-Vector2(0,68),Color("#243b43"),6)
+		line(light-Vector2(0,68),light-Vector2(side*14,71),Color("#243b43"),6)
+		oval(light-Vector2(side*15,72),7,4,Color("#ffdf8b"))
+	for side in [39,966]:
+		for index in range(22):
+			var p := Vector2(side,198+index*53)
+			line(p,p-Vector2(0,42),Color("#6e7163"),7)
+			if index < 21:
+				for bar in [12,31]:
+					line(p-Vector2(0,bar),p+Vector2(0,53-bar),Color("#a4aaa0"),2.5)
+	# A low industrial unit anchors the site. Keep its apron clear of the bays.
+	poly([[94,114],[245,157],[245,69],[94,26]],Color("#778b87"),INK,4)
+	poly([[245,157],[395,103],[395,17],[245,69]],Color("#526a73"),INK,4)
+	poly([[94,26],[237,-23],[395,17],[245,69]],Color("#a4b6ad"),INK,4)
+	for row in range(1,6):
+		line(Vector2(98,30+row*12),Vector2(241,71+row*12),Color("#9baa9d"),3)
+	poly([[261,144],[333,119],[333,65],[261,90]],Color("#364b51"),INK,3)
+	for row in range(1,5):
+		line(Vector2(266,89+row*9),Vector2(327,68+row*9),Color("#849a9b"),2)
+	caption(Vector2(586,136),"MILL LANE",39,Color("#f4ebcf"))
+	for x in [393,430,575,612]:
+		var p := Vector2(x,1340)
+		line(p,p-Vector2(0,35),Color("#4c5250"),13)
+		line(p-Vector2(0,22),p-Vector2(0,33),GOLD,12)
+
+func parking_apron(index: int, side: int) -> Vector2:
+	var layout: Array = parking_zones[index].layout
+	var approach := Vector2(500,510)
+	var furthest := -INF
+	for row in range(layout.size()):
+		var pattern: String = layout[row]
+		for x in range(pattern.length()):
+			if pattern[x] == ".":
+				continue
+			var p := iso(x,row+3)+Vector2(0,23)
+			if -side*p.x > furthest:
+				furthest = -side*p.x
+				approach = p
+	return PARK_LOTS[index] + (approach-Vector2(500,410))*LOT_SCALE
 
 func parked_car(p: Vector2, body: Color) -> void:
 	oval(p+Vector2(9,4),19,45,Color("#23303872"))

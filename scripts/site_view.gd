@@ -22,6 +22,7 @@ var active_lot: Control
 var lots: Array[Control] = []
 var detail: Control
 var active_house := -1
+var commercial := false
 
 var game
 var headquarters := false
@@ -42,6 +43,7 @@ func _ready() -> void:
 	scene_frame.set_border_width_all(5)
 	scene_frame.draw_center = false
 	if not headquarters:
+		commercial = game.catalog.work_unit(game.state.site) == "zone"
 		var grass := TextureRect.new()
 		grass.texture = ESTATE_MEADOW
 		grass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -60,6 +62,9 @@ func _ready() -> void:
 		add_child(estate_cache)
 		var street := Estate.new()
 		street.position = MAP_MARGIN
+		street.commercial = commercial
+		if commercial:
+			street.parking_zones = game.site_data().properties
 		estate_cache.add_child(street)
 		estate_layer = TextureRect.new()
 		estate_layer.texture = estate_cache.get_texture()
@@ -122,7 +127,7 @@ func estate_origin() -> Vector2:
 	return (size - Estate.SIZE * estate_scale()) * 0.5
 
 func lot_layout(index: int) -> Vector2:
-	var centre: Vector2 = Estate.LOTS[index]
+	var centre: Vector2 = (Estate.PARK_LOTS if commercial else Estate.LOTS)[index]
 	return centre - Vector2(500,410) * Estate.LOT_SCALE
 
 func lot_origin(index: int) -> Vector2:
@@ -267,9 +272,9 @@ func draw_scene() -> void:
 	var objects: Array = []
 	var piles := 0
 	match stage[2]:
-		"pit","trench","formation","footings": piles = ceili(fraction*4)
+		"pit","trench","formation","footings","park_dug": piles = ceili(fraction*4)
 		"pipe","chambers": piles = 4
-		"graded","gravel","patio_type1","extension_fill": piles = ceili((1.0-fraction)*4)
+		"graded","gravel","patio_type1","extension_fill","park_aggregate": piles = ceili((1.0-fraction)*4)
 	for i in range(piles):
 		objects.append([Vector2(755+i*42,423+i*22),"soil",0])
 	objects.append([Vector2(886,345),"cabin",1])
@@ -292,12 +297,12 @@ func draw_scene() -> void:
 	for i in range(roles.size()):
 		var t := fposmod(motion*0.155+i*0.37,1.0)
 		var dest := iso(1+(i*3)%7,4+i%4)
-		if game.state.site == 2:
+		if game.state.site == 2 or commercial:
 			var work_index := mini(plot.completed+i,plot.cells.size()-1)
 			var cell: Vector2i = plot.cells[work_index]
 			dest = iso(cell.x,cell.y)+Vector2(38,29)
 		var materials := iso(7.7,2.8)
-		if game.state.site != 2 and activity in ["brick","drain","pave","concrete","setout","finish"]:
+		if game.state.site != 2 and not commercial and activity in ["brick","drain","pave","concrete","setout","finish"]:
 			dest = plot.target + Vector2(46+i%3*38,-21-i/3*35)
 		if activity == "brick" and roles[i] == "labourer":
 			materials = iso(8.1,3.4)
@@ -328,6 +333,10 @@ func draw_scene() -> void:
 				lane = minf(lane,3.5+floorf(fraction*5))
 			compact_pos = iso(4.0-3.2*cos(motion*PI/5.0),lane)
 		objects.append([compact_pos,"vehicle",["compactor",compacting]])
+	if game.level("roller") > 0:
+		var rolling := activity in ["compact","surfacing"]
+		var pos: Vector2 = plot.target+Vector2(58+sin(motion*1.7)*36,24) if rolling else Vector2(826,444)
+		objects.append([pos,"vehicle",["roller",rolling]])
 	if game.level("handler")>0:
 		objects.append([iso(3.3,3.4)+Vector2(cos(motion)*24,0),"vehicle",["handler",true]])
 	if game.level("mixer") > 0:
@@ -353,7 +362,7 @@ func draw_scene() -> void:
 func draw_lot_markers() -> void:
 	draw_set_transform(estate_origin(),0,Vector2.ONE*estate_scale())
 	for index in range(Estate.LOTS.size()):
-		var centre: Vector2 = Estate.LOTS[index]
+		var centre: Vector2 = (Estate.PARK_LOTS if commercial else Estate.LOTS)[index]
 		var p := centre + Vector2(-8,137)
 		var complete: bool = game.state.done or index < game.state.house
 		var active: bool = not game.state.done and index == game.state.house
@@ -362,7 +371,7 @@ func draw_lot_markers() -> void:
 			fill = Color("#217053")
 		elif active:
 			fill = GOLD
-		var text := "HOUSE %d" % (index+1)
+		var text := "%s %d" % ["ZONE" if commercial else "HOUSE",index+1]
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,27).x
 		var tick_space := 28.0 if complete else 0.0
@@ -702,8 +711,30 @@ func draw_vehicle(kind: String, motion: float, running: bool) -> void:
 		"heavy_dumper": dumper(motion,1,true)
 		"handler": dumper(motion,2)
 		"compactor": compactor(motion,running)
+		"roller": road_roller(motion,running)
 		"mixer": mixer(motion)
 		"saw": concrete_saw(motion)
+
+func road_roller(motion: float,running: bool) -> void:
+	oval(Vector2(8,3),67,15,Color("#25373c66"))
+	for centre: Vector2 in [Vector2(-40,-10),Vector2(37,4)]:
+		poly([[centre.x-20,centre.y-6],[centre.x+8,centre.y-21],[centre.x+41,centre.y-9],
+			[centre.x+41,centre.y+8],[centre.x+10,centre.y+24],[centre.x-20,centre.y+13]],Color("#6c828a"),INK,3)
+		oval(centre+Vector2(-6,5),15,18,Color("#3e505a"))
+		oval(centre+Vector2(-6,5),9,12,Color("#a4b7ba"))
+		var mark := Vector2.from_angle(motion*6.0)*7.0
+		if running:
+			oval(centre+Vector2(-6,5)+mark,2,2,INK)
+	poly([[-49,-27],[32,-8],[72,-30],[-8,-52]],Color("#ffca58"),INK,3)
+	poly([[-49,-27],[32,-8],[32,-26],[-49,-45]],Color("#dba047"),INK,3)
+	poly([[32,-8],[72,-30],[72,-47],[32,-26]],Color("#b87b40"),INK,3)
+	poly([[-17,-40],[18,-23],[18,-76],[-17,-93]],Color("#31434e"),INK,3)
+	poly([[18,-23],[43,-39],[43,-91],[18,-76]],Color("#536c76"),INK,3)
+	poly([[-12,-50],[13,-37],[13,-71],[-12,-84]],Color("#8dbdca"),INK,2)
+	poly([[23,-35],[38,-44],[38,-81],[23,-72]],Color("#a2cdd3"),INK,2)
+	line(Vector2(-9,-75),Vector2(9,-61),Color("#deefe5"),2)
+	poly([[-23,-92],[3,-109],[48,-91],[20,-73]],Color("#ffd371"),INK,3)
+	oval(Vector2(21,-101),6,4,Color("#ef9a44"))
 
 func mixer(motion: float) -> void:
 	oval(Vector2(5,1),50,13,Color("#43595166"))
