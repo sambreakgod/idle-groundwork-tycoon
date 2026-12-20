@@ -123,8 +123,8 @@ async function checkDrainageInstallation(page, seedPage) {
       await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage);
       await page.touchscreen.tap(341, 70); // Close-up
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      // Isolate the final chamber from crew sprites and previously fitted covers.
-      const region = stage === 1 ? [20, 390, 350, 260] : (house === 0 ? [191, 500, 28, 26] : [177, 522, 28, 26]);
+      // Isolate the last connection where the new pipe or chamber appears.
+      const region = house === 0 ? [191, 500, 28, 29] : [177, 522, 28, 30];
       const before = await countWorksiteColour(page, colour, region);
       await page.touchscreen.tap(180, 305);
       await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage + 1);
