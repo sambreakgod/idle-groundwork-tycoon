@@ -28,6 +28,7 @@ func run() -> void:
 	test_driveways()
 	test_drainage()
 	test_patios()
+	test_extension_properties()
 	test_shop()
 	test_offline()
 	test_events()
@@ -259,6 +260,48 @@ func test_patios() -> void:
 	game.state.stage = 4
 	check(is_equal_approx(game.production.machine_power(game,item("compactor"),game.activity()),18*1.20*1.35),
 		"Wide Courtyard rewards the Wacker plate during compaction")
+
+func test_extension_properties() -> void:
+	var game := Game.new()
+	game.state.site = 4
+	var properties: Array = game.site_data().properties
+	check(properties.size() == 6,"Larch Avenue has six property briefs")
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	var footprints := []
+	for house in range(properties.size()):
+		plot.house_index = house
+		for stage in [2,4,7]:
+			game.state.stage = stage
+			game.state.work = game.stage_data()[3]*0.55
+			plot.update_plot(game)
+			check(plot.completed > 0 and plot.completed < plot.cells.size() and
+				plot.surface_at(plot.cells[0]) == game.stage_data()[2] and plot.surface_at(plot.cells[-1]) == game.stage_data()[1],
+				"Extension %d builds footings, blockwork and slab in sections (stage %d)" % [house+1,stage+1])
+		check(plot.cells not in footprints,"Extension %d has its own layout" % (house+1))
+		footprints.append(plot.cells.duplicate())
+		game.state.stage = 8
+		game.state.work = game.stage_data()[3]*0.42
+		plot.update_plot(game)
+		check(plot.wall_cells > 0 and plot.roof_cells == 0,"Walls rise before the roof starts")
+		game.state.work = game.stage_data()[3]*0.78
+		plot.update_plot(game)
+		check(plot.wall_cells == plot.cells.size() and plot.roof_cells > 0 and plot.roof_cells < plot.cells.size(),
+			"Roof panels only follow completed walls")
+		game.state.work = game.stage_data()[3]-0.01
+		var result: Dictionary = Game.contract.progress(game,1.0,0.0)
+		check(result.house and game.signed_off_houses(4) == house+1 and is_equal_approx(result.pay,
+			float(properties[house].signoff)+2280.0*Game.catalog.balance.stage_bonus+(game.state.bonus if game.state.done else 0.0)),
+			"Extension %d grants its sign-off and payout" % (house+1))
+		plot.update_plot(game)
+		check(plot.roof_cells == plot.cells.size(),"A signed-off extension retains its finished roof")
+	plot.free()
+	check(game.state.done and Game.contract.progress(game,1,0).pay == 0,"Extension sign-offs cannot pay twice")
+	game.state = Game.save_store.fresh()
+	game.state.site = 4
+	game.state.house = 2
+	game.state.stage = 3
+	check(is_equal_approx(game.production.machine_power(game,item("mixer"),game.activity()),float(item("mixer").power)*1.20*1.30),
+		"Kitchen Wing gives the mixer its advertised concrete bonus")
 
 func test_shop() -> void:
 	var game := Game.new()
@@ -504,6 +547,9 @@ func test_pacing() -> void:
 		if site == 3:
 			print("First Patio sign-off in minutes: ",first_house/60.0)
 			check(first_house > 0 and first_house < 660*60,"Pocket Terrace signs off at least three hours sooner")
+		if site == 4:
+			print("First Extension sign-off in minutes: ",first_house/60.0)
+			check(first_house > 0 and first_house < 1320*60,"Utility Annex signs off at least six hours sooner")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:

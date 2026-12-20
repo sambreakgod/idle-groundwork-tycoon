@@ -154,6 +154,33 @@ async function checkPatioInstallation(page, seedPage) {
   }
 }
 
+async function checkExtensionConstruction(page, seedPage) {
+  for (const house of [0, 1]) {
+    for (const [stage, colour] of [[3,[171,183,177]], [4,[188,181,165]], [7,[201,198,181]]]) {
+      await page.goto(seedPage);
+      await savedGame(page, { site: 4, house, stage, work: 0.99999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
+      await loadGame(page);
+      await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === stage);
+      await page.touchscreen.tap(341, 70);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.touchscreen.tap(180, 305);
+      await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === stage + 1);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await countWorksiteColour(page, colour, [32, 435, 325, 210]) > 16,
+        `Extension ${house + 1} should render completed construction stage ${stage + 1}`);
+    }
+    await page.goto(seedPage);
+    await savedGame(page, { site: 4, house, stage: 8, work: 0.93, stage_workload: 1 });
+    await loadGame(page);
+    await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === 8);
+    await page.touchscreen.tap(341,70);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const roof = house === 0 ? [72,92,115] : [41,108,112];
+    assert.ok(await countWorksiteColour(page, roof, [32, 425, 325, 175]) > 16,
+      `Extension ${house + 1} should render the roof being fitted`);
+  }
+}
+
 async function checkMobile(engine, device) {
   const options = engine === chromium ? {
     executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
@@ -236,6 +263,7 @@ async function checkMobile(engine, device) {
     ));
     await checkDrainageInstallation(page, seedPage);
     await checkPatioInstallation(page, seedPage);
+    await checkExtensionConstruction(page, seedPage);
     const signoffs = [
       { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
       { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
@@ -245,6 +273,8 @@ async function checkMobile(engine, device) {
       { site: 2, house: 1, stage: 4, stageBonus: 210, bonus: 175 },
       { site: 3, house: 0, stage: 6, stageBonus: 336, bonus: 260 },
       { site: 3, house: 1, stage: 6, stageBonus: 336, bonus: 320 },
+      { site: 4, house: 0, stage: 8, stageBonus: 684, bonus: 520 },
+      { site: 4, house: 1, stage: 8, stageBonus: 684, bonus: 610 },
     ];
     for (const { site, house, stage, stageBonus, bonus } of signoffs) {
       await page.goto(seedPage);
@@ -259,7 +289,7 @@ async function checkMobile(engine, device) {
       assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
     }
     await loadGame(page, true);
-    await waitForSave(page, save => save.site === 3 && save.house === 2 && save.stage === 0);
+    await waitForSave(page, save => save.site === 4 && save.house === 2 && save.stage === 0);
     for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(({ width, height }) => {
@@ -271,7 +301,7 @@ async function checkMobile(engine, device) {
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, visible drainage and patio stages, first two sign-offs on each estate, reload and portrait resize passed`);
+    console.log(`${engine.name()}: touch, sustained work, purchase, visible construction stages, first two sign-offs on each estate, reload and portrait resize passed`);
   } finally {
     await browser.close();
   }

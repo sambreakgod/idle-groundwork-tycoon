@@ -85,7 +85,22 @@
       ["Lay paving slabs", "patio_rolled", "slabs", 10800, 1080, "pave", 54, "m² slabs laid"],
       ["Complete finishing work", "slabs", "patio_done", 11200, 1120, "finish", 54, "m² joints finished"]
     ]},
-    {"address": "6 Larch Avenue", "pay": 8.5, "bonus": 5800, "stages": [
+    {"address": "6 Larch Avenue", "street": "Larch Avenue", "pay": 8.5, "bonus": 5800,
+      "properties": [
+        {"name":"Utility Annex","number":6,"challenge":"A compact utility room with a short foundation and a simple slate roof.","tip":"Hand work is 18% faster while clearing and setting out.","layout":["...BBB...","...BBB...","...BBB...",".........",".........","........."],"wall":"#bd794e","roof":"#485c73","height":85,"workload":[0.59,0.60,0.58,0.64,0.58,0.64,0.60,0.61,0.57],"quantities":[28,16,11,8,90,11,12,5,18],"manual":1.18,"manual_stages":[0,1],"signoff":520,
+          "stages_named":{"1":"Set out the utility annex","8":"Build and roof the annex"}},
+        {"name":"Side Return","number":8,"challenge":"A narrow strip follows the side of the house and needs a careful drain connection.","tip":"Hand work is 25% faster when digging foundations and installing drainage.","layout":["..BB.....","..BB.....","..BB.....","..BB.....","..BB.....","........."],"wall":"#ac624f","roof":"#296c70","height":100,"workload":[0.84,0.94,1.07,0.89,0.91,1.12,0.87,0.82,0.87],"quantities":[40,23,20,12,160,23,19,8,26],"manual":1.25,"manual_stages":[2,5],"signoff":610,
+          "stages_named":{"2":"Dig the narrow foundations","5":"Connect the side drain","8":"Close in the side return"}},
+        {"name":"Kitchen Wing","number":10,"challenge":"The broad kitchen needs a larger concrete pour and a wide floor slab.","tip":"The cement mixer gains 30% output on the foundation and floor pours.","layout":[".BBBBBB..",".BBBBBB..",".BBBBBB..",".........",".........","........."],"wall":"#b77a50","roof":"#8c584a","height":97,"workload":[1.02,0.94,1.03,1.15,0.95,0.83,0.93,1.22,1.01],"quantities":[63,31,26,20,208,17,24,16,52],"mixer":1.30,"mixer_stages":[3,7],"signoff":680,
+          "stages_named":{"3":"Pour the kitchen foundations","7":"Pour the wide kitchen slab"}},
+        {"name":"Garden Sunroom","number":12,"style":"glazed","challenge":"A glazed garden room has a wide front and a roof lantern.","tip":"Crew output is 22% higher during the final build.","layout":["...BBBB..","..BBBBB..","..BBBBB..","...BBBB..",".........","........."],"wall":"#ccb092","roof":"#648793","height":104,"workload":[0.94,0.99,0.90,0.88,0.88,0.91,0.91,0.95,1.18],"quantities":[55,30,20,13,152,20,23,12,44],"crew":1.22,"crew_stages":[8],"signoff":730,
+          "stages_named":{"8":"Glaze and roof the sunroom"}},
+        {"name":"Wraparound","number":14,"challenge":"L-shaped foundations turn two corners before joining the rear of the house.","tip":"Excavators gain 28% output when digging the footings.","layout":[".BBBBBB..",".BBBBBB..",".....BB..",".....BB..",".....BB..","........."],"wall":"#bd6753","roof":"#61677b","height":109,"workload":[1.01,1.08,1.24,1.04,1.01,0.95,1.02,0.96,1.02],"quantities":[67,38,32,19,210,23,28,13,50],"excavation":1.28,"excavation_stages":[2],"signoff":780,
+          "stages_named":{"1":"Set out the wraparound","2":"Excavate the L-shaped footings"}},
+        {"name":"Open-Plan Wing","number":16,"challenge":"The largest extension has a wide front and a second wing reaching into the garden.","tip":"Crew output is 25% higher during foundation blockwork and the final build.","layout":[".BBBBBB..",".BBBBBB..",".BBBBBB..",".BBB.....",".BBB.....","........."],"wall":"#ad7662","roof":"#615666","height":114,"workload":[1.06,1.09,1.07,1.09,1.24,1.06,1.04,1.13,1.12],"quantities":[74,39,32,21,250,25,30,17,59],"crew":1.25,"crew_stages":[4,8],"signoff":860,
+          "stages_named":{"4":"Raise the wing blockwork","8":"Roof both wings"}}
+      ],
+      "stages": [
       ["Clear the working area", "rubbish", "earth", 8500, 850, "clear", 62, "m² area cleared"],
       ["Mark out foundations", "earth", "set_out", 10200, 1020, "setout", 28, "m foundations marked"],
       ["Excavate foundation trenches", "set_out", "footings", 12500, 1250, "excavate", 24, "m³ soil excavated"],
