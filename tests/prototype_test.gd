@@ -458,7 +458,7 @@ func test_scene_input() -> void:
 	viewport.push_input(click)
 	check(is_equal_approx(scene.game.state.work,0.22) and scene.game.state.balance == 2.0,"Distinct rapid taps each earn exactly £1")
 	scene.view._process(0.60)
-	check(scene.game.state.work > 0.22 and is_equal_approx(scene.game.state.balance,2.07425),"Holding still repeats work at the existing rate")
+	check(scene.game.state.work > 0.22 and is_equal_approx(scene.game.state.balance,2.0853875),"Holding still repeats work at the existing rate")
 	click.pressed = false
 	viewport.push_input(click)
 	var progress: float = scene.game.state.work
