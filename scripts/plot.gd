@@ -127,10 +127,33 @@ func draw_patio() -> void:
 					line(a,b,Color("#695345"),8)
 					line(a-Vector2(0,2),b-Vector2(0,2),Color("#e6c59a"),4)
 	if after == "patio_done":
+		if property_look == "curved_seat" and completed == cells.size():
+			draw_patio_bench()
 		for index in [0,cells.size()-1]:
 			var cell := cells[index]
 			if surface_at(cell) == "patio_done":
 				draw_flower_pot(iso(cell.x,cell.y)+Vector2(0,23-patio_levels[cell]),Color("#ef9cb3"))
+
+func draw_patio_bench() -> void:
+	# A curved timber seat follows the finished edge of the seating terrace.
+	var centre := iso(3.8,4.0)+Vector2(-23,18)
+	oval(centre+Vector2(7,4),45,13,Color("#49352d66"))
+	var arc := PackedVector2Array()
+	for index in range(7):
+		var x := index*12.0-36.0
+		arc.append(centre+Vector2(x,absf(x)*absf(x)/155.0-20.0))
+	for index in [0,3,6]:
+		line(arc[index]+Vector2(0,3),arc[index]+Vector2(1,20),Color("#634637"),7)
+		line(arc[index]+Vector2(1,-17),arc[index]+Vector2(0,1),Color("#724c35"),5)
+	draw_polyline(arc,Color("#583d31"),16,true)
+	draw_polyline(arc,Color("#c48655"),11,true)
+	for point: Vector2 in arc:
+		line(point+Vector2(0,-5),point+Vector2(0,4),Color("#8f593c"),2)
+	var back := PackedVector2Array()
+	for point: Vector2 in arc:
+		back.append(point-Vector2(1,16))
+	draw_polyline(back,Color("#713d35"),9,true)
+	draw_polyline(back,Color("#e2a773"),6,true)
 
 func draw_patio_riser(cell: Vector2i, centre: Vector2, elevation: float) -> void:
 	for index in [1,2]:
