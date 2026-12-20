@@ -632,7 +632,7 @@ func test_expansion() -> void:
 	check(game.buy(item("excavator_3t"),1) and game.buy(item("excavator_3t"),1), "Buy and upgrade the 3-tonne excavator")
 	check(not game.buy(item("mixer"),1), "Cement mixer unlocks with House Extension")
 	check(game.operator_for(item("excavator_3t")) == "Company owner", "Unstaffed machinery has a fallback operator")
-	check(game.buy(item("driver"),1) and game.operator_for(item("excavator_3t")) == "Excavator operators", "Specialists receive automatic assignments")
+	check(game.buy(item("driver"),1) and game.operator_for(item("excavator_3t")) == "Plant operators", "Specialists receive automatic assignments")
 	check(game.production.machine_power(game,item("excavator_3t"),"excavate") > game.production.machine_power(game,item("excavator_3t"),"pave"), "Machine specialty boosts the relevant activity")
 	game.state.site = 4
 	game.state.levels.bricklayer = 1
