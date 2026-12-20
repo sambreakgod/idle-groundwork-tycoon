@@ -27,6 +27,7 @@ func run() -> void:
 	test_properties()
 	test_driveways()
 	test_drainage()
+	test_patios()
 	test_shop()
 	test_offline()
 	test_events()
@@ -219,6 +220,46 @@ func test_drainage() -> void:
 	check(is_equal_approx(game.production.machine_power(game,item("excavator"),game.activity()),35),
 		"The Heavy Clay excavation bonus ends before inspection chambers")
 
+func test_patios() -> void:
+	var game := Game.new()
+	game.state.site = 3
+	var properties: Array = game.site_data().properties
+	check(properties.size() == 6,"Patio has six property briefs")
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	var footprints := []
+	for house in range(properties.size()):
+		var property: Dictionary = properties[house]
+		plot.house_index = house
+		for stage in [2,3,5]:
+			game.state.stage = stage
+			game.state.work = game.stage_data()[3]*0.55
+			plot.update_plot(game)
+			check(plot.completed > 0 and plot.completed < plot.cells.size() and
+				plot.surface_at(plot.cells[0]) == game.stage_data()[2] and plot.surface_at(plot.cells[-1]) == game.stage_data()[1],
+				"Patio %d installs edging, aggregate and paving in sections (stage %d)" % [house+1,stage+1])
+		check(plot.cells not in footprints,"Patio %d has its own footprint" % (house+1))
+		footprints.append(plot.cells.duplicate())
+		if property.name == "Split-Level Patio":
+			check(22 in plot.patio_levels.values() and 0 in plot.patio_levels.values(),"The split-level patio has a raised terrace and a lower landing")
+		game.state.stage = 6
+		game.state.work = game.stage_data()[3]-0.01
+		var result: Dictionary = Game.contract.progress(game,1.0,0.0)
+		check(result.house and game.signed_off_houses(3) == house+1 and is_equal_approx(result.pay,
+			float(property.signoff)+1120.0*Game.catalog.balance.stage_bonus+(game.state.bonus if game.state.done else 0.0)),
+			"Patio %d grants its sign-off and payout" % (house+1))
+	plot.free()
+	check(game.state.done and Game.contract.progress(game,1,0).pay == 0,"Patio sign-offs cannot pay twice")
+	game.state = Game.save_store.fresh()
+	game.state.site = 3
+	game.state.house = 1
+	game.state.stage = 5
+	check(is_equal_approx(game.production.machine_power(game,item("saw"),game.activity()),46*1.20*1.30),
+		"Curved Seat gives the saw its advertised paving bonus")
+	game.state.house = 2
+	game.state.stage = 4
+	check(is_equal_approx(game.production.machine_power(game,item("compactor"),game.activity()),18*1.20*1.35),
+		"Wide Courtyard rewards the Wacker plate during compaction")
+
 func test_shop() -> void:
 	var game := Game.new()
 	var shovel := item("dig")
@@ -401,6 +442,10 @@ func test_scene_input() -> void:
 	check(scene.property_statuses[1].size() == 6 and scene.property_statuses[0][5].text == "SIGNED OFF" and
 		scene.property_statuses[1][0].text == "SIGNED OFF" and scene.property_statuses[1][1].text.begins_with("ON SITE"),
 		"Contracts show the correct statuses across both estates")
+	scene.game.state.site = 3
+	scene.update_display()
+	check(scene.property_statuses[3].size() == 6 and scene.property_statuses[3][0].text == "SIGNED OFF" and
+		scene.property_statuses[3][1].text.begins_with("ON SITE"),"Patio briefs keep the signed-off and active properties visible")
 	viewport.free()
 
 func test_pacing() -> void:
@@ -456,6 +501,9 @@ func test_pacing() -> void:
 		if site == 2:
 			print("First Drainage sign-off in minutes: ",first_house/60.0)
 			check(first_house > 0 and first_house < 360*60,"Short Outfall signs off at least an hour sooner")
+		if site == 3:
+			print("First Patio sign-off in minutes: ",first_house/60.0)
+			check(first_house > 0 and first_house < 660*60,"Pocket Terrace signs off at least three hours sooner")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:

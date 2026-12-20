@@ -135,6 +135,25 @@ async function checkDrainageInstallation(page, seedPage) {
   }
 }
 
+async function checkPatioInstallation(page, seedPage) {
+  for (const house of [0, 1]) {
+    const pavingColour = house === 0 ? [228,180,132] : [188,134,151];
+    for (const [stage, colour] of [[2, [230,197,154]], [3, [184,175,161]], [5, pavingColour]]) {
+      await page.goto(seedPage);
+      await savedGame(page, { site: 3, house, stage, work: 0.99999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
+      await loadGame(page);
+      await waitForSave(page, save => save.site === 3 && save.house === house && save.stage === stage);
+      await page.touchscreen.tap(341, 70); // Close-up
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.touchscreen.tap(180, 305);
+      await waitForSave(page, save => save.site === 3 && save.house === house && save.stage === stage + 1);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const visible = await countWorksiteColour(page, colour, [32, 430, 325, 210]);
+      assert.ok(visible > 16, `Patio ${house + 1} should render the completed ${['edging','sub-base','slabs'][[2,3,5].indexOf(stage)]}`);
+    }
+  }
+}
+
 async function checkMobile(engine, device) {
   const options = engine === chromium ? {
     executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
@@ -216,6 +235,7 @@ async function checkMobile(engine, device) {
       save.stage > purchased.stage || save.work > purchased.work
     ));
     await checkDrainageInstallation(page, seedPage);
+    await checkPatioInstallation(page, seedPage);
     const signoffs = [
       { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
       { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
@@ -223,11 +243,13 @@ async function checkMobile(engine, device) {
       { site: 1, house: 1, stage: 4, stageBonus: 72, bonus: 55 },
       { site: 2, house: 0, stage: 4, stageBonus: 210, bonus: 150 },
       { site: 2, house: 1, stage: 4, stageBonus: 210, bonus: 175 },
+      { site: 3, house: 0, stage: 6, stageBonus: 336, bonus: 260 },
+      { site: 3, house: 1, stage: 6, stageBonus: 336, bonus: 320 },
     ];
     for (const { site, house, stage, stageBonus, bonus } of signoffs) {
       await page.goto(seedPage);
       // Start in the final few units and use real touch to trigger sign-off.
-      await savedGame(page, { site, house, stage, work: 0.9999999, stage_workload: 1, balance: 100 });
+      await savedGame(page, { site, house, stage, work: 0.99999999, stage_workload: 1, balance: 100 });
       await loadGame(page);
       await waitForSave(page, save => save.site === site && save.house === house && save.stage === stage && save.balance === 100);
       await page.touchscreen.tap(180, 305);
@@ -237,7 +259,7 @@ async function checkMobile(engine, device) {
       assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
     }
     await loadGame(page, true);
-    await waitForSave(page, save => save.site === 2 && save.house === 2 && save.stage === 0);
+    await waitForSave(page, save => save.site === 3 && save.house === 2 && save.stage === 0);
     for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(({ width, height }) => {
@@ -249,7 +271,7 @@ async function checkMobile(engine, device) {
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, visible drainage installation and all three estates’ sign-offs, reload and portrait resize passed`);
+    console.log(`${engine.name()}: touch, sustained work, purchase, visible drainage and patio stages, first two sign-offs on each estate, reload and portrait resize passed`);
   } finally {
     await browser.close();
   }
