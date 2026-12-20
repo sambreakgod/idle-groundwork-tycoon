@@ -470,7 +470,7 @@ func meter_style(colour: Color) -> StyleBoxFlat:
 	return style
 
 func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false) -> void:
-	if game.state.site < item.get("site",0) and not show_locked:
+	if game.upgrade_locked(item) and not show_locked:
 		return
 	var card := panel(list,CARD,24)
 	var row := box(false,14)
@@ -619,7 +619,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	operator.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.add_child(operator)
 	var activity_names := {"clear":"Clearance","aggregate":"Aggregate","brick":"Blockwork","excavate":"Excavation",
-		"drain":"Drainage","compact":"Compaction","finish":"Finishing","pave":"Paving","concrete":"Concrete"}
+		"drain":"Drainage","compact":"Compaction","finish":"Finishing","pave":"Paving","concrete":"Concrete","surfacing":"Tarmac surfacing"}
 	var activities := PackedStringArray()
 	for activity: String in item.activities:
 		activities.append(activity_names[activity])
@@ -632,7 +632,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	prices.append({"item":item,"name":machine_name,"button":buy,"fleet_status":status,"operator":operator})
 
 func build_contracts() -> void:
-	section(content,"Contracts","Sign off all six houses to unlock the next estate")
+	section(content,"Contracts","Finish each contract to unlock the next job")
 	if game.state.done:
 		next_button(content)
 	var list := scroll_list(content)
@@ -658,6 +658,8 @@ func build_contracts() -> void:
 				buildings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				photo.custom_minimum_size = Vector2(206,155)
 				row.add_child(photo)
+			elif index < game.catalog.contracts.playable.size():
+				row.add_child(illustration(3,144))
 			var number := label("%02d" % (index + 1),26,MUTE,true)
 			number.custom_minimum_size.x = 54
 			row.add_child(number)
@@ -671,7 +673,7 @@ func build_contracts() -> void:
 				if index < game.state.site or (index == game.state.site and game.state.done):
 					status = "COMPLETE"
 				elif index == game.state.site:
-					status = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
+					status = "%d / %d %sS" % [game.state.house,game.contract.HOUSES,game.catalog.work_unit(game.state.site).to_upper()]
 				elif index == game.state.site + 1 and game.state.done:
 					status = "AVAILABLE"
 			var status_label := label(status,22,GREEN if live or status in ["COMPLETE","AVAILABLE"] else MUTE,true)
@@ -688,7 +690,8 @@ func add_property_briefs(list: VBoxContainer, site: int, properties: Array) -> v
 	var street: String = game.catalog.contracts.playable[site].street
 	var briefs := box(true,10)
 	briefs.visible = briefs_open.get(site,false)
-	var toggle := action("%s · %d property briefs" % [street,properties.size()],func() -> void:
+	var brief_type := "zone" if game.catalog.work_unit(site) == "zone" else "property"
+	var toggle := action("%s · %d %s briefs" % [street,properties.size(),brief_type],func() -> void:
 		briefs.visible = not briefs.visible
 		briefs_open[site] = briefs.visible)
 	toggle.toggle_mode = true
@@ -700,7 +703,8 @@ func add_property_briefs(list: VBoxContainer, site: int, properties: Array) -> v
 	for property: Dictionary in properties:
 		var body := box(true,7)
 		panel(briefs,PANEL,20).add_child(body)
-		var heading := label("%d %s  ·  %s" % [property.number,street,property.name],32,INK,true)
+		var address := "Zone %d" % property.number if brief_type == "zone" else "%d %s" % [property.number,street]
+		var heading := label("%s  ·  %s" % [address,property.name],32,INK,true)
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(heading)
 		var challenge := label(property.challenge,27,MUTE)
@@ -722,7 +726,7 @@ func show_report() -> void:
 	var sheet := modal("Job signed off!",game.catalog.title(game.state.site))
 	var stats := game.state
 	var rows := [
-		["Houses signed off",str(game.contract.HOUSES)],
+		[game.catalog.work_unit(stats.site).capitalize()+"s signed off",str(game.contract.HOUSES)],
 		["Total contract earnings",game.economy.pounds(stats.earned,1)],
 		["Completion bonus included",game.economy.pounds(stats.bonus,1)],
 		["Workers on site",str(stats.employed)],
@@ -744,12 +748,13 @@ func show_report() -> void:
 		sheet.add_child(label("Up next   •   "+game.catalog.title(stats.site+1),35,GOLD,true))
 		sheet.add_child(action("Review next contract",confirm_next,true))
 	else:
-		sheet.add_child(label("All five contracts complete",34,GOLD,true))
+		sheet.add_child(label("All available contracts complete",34,GOLD,true))
 	sheet.add_child(action("Back to site",dismiss))
 
 func confirm_next() -> void:
 	var name_text: String = game.catalog.title(game.state.site + 1)
-	var sheet := modal(name_text,"Work through six properties. Bring your crew, fleet and company upgrades to the new estate.")
+	var unit := "work zones" if game.catalog.work_unit(game.state.site+1) == "zone" else "properties"
+	var sheet := modal(name_text,"Work through six %s. Bring your crew, fleet and company upgrades to the new site." % unit)
 	sheet.add_child(action("Start contract",func() -> void:
 		dismiss()
 		if game.start_next():
@@ -763,7 +768,7 @@ func update_display() -> void:
 	balance.text = game.economy.pounds(game.state.balance,1)
 	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(contract_status):
-		contract_status.text = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
+		contract_status.text = "%d / %d %sS" % [game.state.house,game.contract.HOUSES,game.catalog.work_unit(game.state.site).to_upper()]
 	for site: int in property_statuses:
 		var badges: Array = property_statuses[site]
 		var completed := game.signed_off_houses(site)
@@ -782,7 +787,8 @@ func update_display() -> void:
 		var property := game.catalog.property_at(game.state.site,game.state.house)
 		title.text = property.name if not property.is_empty() and not game.state.done else game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
-		stage.text = "All six houses signed off" if game.state.done else "House %d/%d   •   %s   %d%%" % [game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
+		var unit := game.catalog.work_unit(game.state.site)
+		stage.text = "All six %ss signed off" % unit if game.state.done else "%s %d/%d   •   %s   %d%%" % [unit.capitalize(),game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
 		if fraction < target_progress or game.state.reduced_motion:
 			meter.value = fraction
 		target_progress = fraction
@@ -818,10 +824,13 @@ func update_display() -> void:
 		else:
 			p.name.text = "%s  ·  Lv %d" % [item.name,level]
 		var order := game.quote(item,bulk)
-		var locked: bool = game.state.site < item.get("site",0)
+		var locked: bool = game.upgrade_locked(item)
 		p.button.disabled = locked or order.count == 0 or order.cost > game.state.balance or (item.scope == "site" and game.state.done)
 		if locked:
-			p.button.text = "Contract %d  ·  %s" % [int(item.site)+1,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else "Contract %d" % (int(item.site)+1)
+			var unlock := "Contract %d" % (int(item.site)+1)
+			if item.has("zone"):
+				unlock = "%s · Zone %d" % [game.catalog.title(item.site),int(item.zone)+1]
+			p.button.text = "%s  ·  %s" % [unlock,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else unlock
 		elif level >= int(item.max):
 			p.button.text = "Max level"
 		elif order.count == 0:
@@ -871,7 +880,7 @@ func feedback(kind: String,amount: float) -> void:
 		notify("Stage complete  •  +" + game.economy.pounds(amount),2.2)
 	elif kind == "house":
 		var property := game.catalog.property_at(game.state.site,game.state.house-1)
-		var signed_off := str(property.get("name","House %d" % game.state.house))
+		var signed_off := str(property.get("name","%s %d" % [game.catalog.work_unit(game.state.site).capitalize(),game.state.house]))
 		notify("%s signed off  •  +%s" % [signed_off,game.economy.pounds(amount)],3.2)
 	elif kind == "contract":
 		celebration = 0.3 if game.state.reduced_motion else 1.2
@@ -927,8 +936,8 @@ func dismiss() -> void:
 
 func welcome_back() -> void:
 	report_pending = game.state.done
-	var sheet := modal("Welcome back", "Your crew earned %s, finished %d stages and signed off %d houses.%s" % [
-		game.economy.pounds(pending_offline.cash), pending_offline.stages, pending_offline.houses,
+	var sheet := modal("Welcome back", "Your crew earned %s, finished %d stages and signed off %d %ss.%s" % [
+		game.economy.pounds(pending_offline.cash), pending_offline.stages, pending_offline.houses, game.catalog.work_unit(game.state.site),
 		" The current contract is signed off." if pending_offline.done else ""])
 	sheet.add_child(action("Back to work",func() -> void:
 		pending_offline.clear()

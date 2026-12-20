@@ -52,7 +52,7 @@ func operator_for(item: Dictionary) -> String:
 		return "Unassigned"
 	var role: String = item.operator
 	if level(role) > 0:
-		return {"labourer":"General labourers","driver":"Excavator operators","hauler":"Dumper drivers","grounder":"Groundworkers","bricklayer":"Bricklayers","paver":"Paving specialists"}.get(role, "Site crew")
+		return {"labourer":"General labourers","driver":"Plant operators","hauler":"Dumper drivers","grounder":"Groundworkers","bricklayer":"Bricklayers","paver":"Paving specialists"}.get(role, "Site crew")
 	return "Site crew" if milestones.progress(self)[0] > 0 else "Company owner"
 
 func level(id: String) -> int:
@@ -109,8 +109,12 @@ func tick(delta: float) -> void:
 func quote(item: Dictionary, amount: int, budget: float = -1.0) -> Dictionary:
 	return economy.quote(item, level(item.id), amount, state.balance if budget < 0 else budget, level("discount"))
 
+func upgrade_locked(item: Dictionary) -> bool:
+	var site: int = item.get("site",0)
+	return state.site < site or (state.site == site and state.house < item.get("zone",0))
+
 func buy(item: Dictionary, amount: int, automatic: bool = false) -> bool:
-	if state.site < item.get("site", 0) or (state.done and item.scope == "site"):
+	if upgrade_locked(item) or (state.done and item.scope == "site"):
 		return false
 	var budget := minf(state.balance, state.allowance) if automatic else float(state.balance)
 	var order := quote(item, amount, budget)
@@ -139,7 +143,7 @@ func reinvest() -> void:
 	var choice: Dictionary = {}
 	var lowest := INF
 	for item: Dictionary in catalog.upgrades:
-		if item.scope == "site" or state.site < item.get("site", 0):
+		if item.scope == "site" or upgrade_locked(item):
 			continue
 		var order := quote(item, 1)
 		if order.count == 1 and order.cost < lowest:

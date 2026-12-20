@@ -24,6 +24,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	test_campaign()
+	test_car_park()
 	test_properties()
 	test_driveways()
 	test_drainage()
@@ -40,7 +41,7 @@ func run() -> void:
 
 func test_campaign() -> void:
 	var game := Game.new()
-	check(Game.catalog.contracts.chapters.size() == 6 and Game.catalog.contracts.playable.size() == 5,"Five playable jobs across a six-chapter catalogue")
+	check(Game.catalog.contracts.chapters.size() == 6 and Game.catalog.contracts.playable.size() == 6,"Six playable jobs across a six-chapter catalogue")
 	check(not game.start_next(),"Cannot skip a contract")
 	game.manual()
 	check(is_equal_approx(game.state.work,0.11) and is_equal_approx(game.state.balance,1.0) and game.state.tutorial == 1,"Tap earns cash, adds work and teaches hold")
@@ -63,7 +64,7 @@ func test_campaign() -> void:
 	check(signoff.state.house == 1 and signoff.state.balance == 1205.0 and signoff.state.earned == 1205.0,
 		"A finishing tap earns the full £1 alongside the stage and property bonuses")
 	var jobs_finished := 0
-	for site in range(5):
+	for site in range(Game.catalog.contracts.playable.size()):
 		var stages: Array = game.site_data().stages
 		for house in range(Game.contract.HOUSES):
 			for segment in range(stages.size()):
@@ -85,12 +86,59 @@ func test_campaign() -> void:
 		if site < 2:
 			check(game.buy(item("manual"),1),"Permanent upgrade can be bought from contract earnings")
 			check(game.buy(item("barrow"),1),"Machinery can be bought from contract earnings")
-		if site < 4:
+		if site < Game.catalog.contracts.playable.size()-1:
 			check(game.start_next(),"Confirm next contract")
 			var carried := mini(site+1,2)
 			check(game.level("crew") == 1 and game.level("manual") == carried and game.level("barrow") == carried and game.level("dig") == 0,"Carry employees, company upgrades and machinery across sites, reset temporary upgrades")
-	check(game.milestones.progress(game)[2] == 5 and game.milestones.multiplier(game) > 1.0, "The fifth sign-off unlocks a milestone bonus")
-	check(jobs_finished == 5 and not game.start_next(),"All five contracts are completable and the sixth stays locked")
+	check(game.milestones.progress(game)[2] == 6 and game.milestones.multiplier(game) > 1.0, "The chapter one milestone remains earned after Car Park")
+	check(jobs_finished == 6 and not game.start_next(),"All six contracts are completable and the seventh stays locked")
+
+func test_car_park() -> void:
+	var game := Game.new()
+	# An existing chapter-one save can begin the new contract and keep its fleet.
+	game.state.site = 4
+	game.state.house = 5
+	game.state.stage = 8
+	game.state.done = true
+	game.state.balance = 90000
+	game.state.levels.dumper_3t = 1
+	check(Game.save_store.write(game.state,1700000000,TEST_SAVE) == OK,"Save the completed extension contract")
+	game.state = Game.save_store.load_state(Game.catalog,TEST_SAVE)
+	check(game.start_next() and game.state.site == 5 and game.level("dumper_3t") == 1,
+		"Older completed campaigns can begin Car Park without losing the fleet")
+	check(game.catalog.work_unit(5) == "zone" and game.site_data().properties.size() == 6,
+		"Car Park contains six zones at one site")
+	var roller := item("roller")
+	check(game.upgrade_locked(roller) and not game.buy(roller,1),"Trial Bay can finish before the roller unlocks")
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	plot.house_index = 0
+	for stage in range(game.site_data().stages.size()):
+		game.state.stage = stage
+		game.state.work = game.stage_data()[3]*0.6
+		plot.update_plot(game)
+		check(plot.completed > 0 and plot.completed < plot.cells.size() and
+			plot.surface_at(plot.cells[0]) == game.stage_data()[2] and plot.surface_at(plot.cells[-1]) == game.stage_data()[1],
+			"Trial Bay shows partial work for stage %d" % (stage+1))
+	game.state.work = game.stage_data()[3]-0.001
+	var cash := float(game.state.balance)
+	game.manual()
+	check(game.state.house == 1 and game.state.stage == 0 and game.state.balance == cash+1071.0,
+		"Painting the first bay pays £1, a stage bonus and a sign-off bonus")
+	plot.update_plot(game)
+	check(plot.surface_at(plot.cells[-1]) == "park_marked" and game.milestones.progress(game)[-1] == 1,
+		"The first painted bay remains visible and earns a company milestone")
+	plot.free()
+	check(game.upgrade_locked(roller),"The road roller stays locked through the accessible bays")
+	game.state.house = 2
+	game.state.stage = 2
+	check(game.buy(roller,1) and game.level("roller") == 1,"Visitor Row unlocks the road roller")
+	check(is_equal_approx(game.production.machine_power(game,roller,game.activity()),112*1.2*1.25),
+		"Visitor Row gives the roller its compaction advantage")
+	check(Game.save_store.write(game.state,1700000001,TEST_SAVE) == OK,"Save work in an active parking zone")
+	game.state = Game.save_store.load_state(Game.catalog,TEST_SAVE)
+	check(game.state.site == 5 and game.state.house == 2 and game.state.stage == 2 and game.level("roller") == 1,
+		"Reload keeps the active zone and the owned roller")
+	DirAccess.remove_absolute(TEST_SAVE)
 
 func test_properties() -> void:
 	var game := Game.new()
@@ -513,9 +561,10 @@ func test_pacing() -> void:
 		["grounder","mini","dig","crew","dumper","staff","tempo","compactor","grounder","mini","barrow","dumper","compactor","staff"],
 		["ganger","excavator","dig","handler","manager","staff","tempo","excavator","handler","manager","compactor","grounder","machine","plant"],
 		["excavator_3t","dumper_3t","paver","saw","hauler","labourer","machine","compactor","staff","excavator_3t","tempo","plant"],
-		["mixer","bricklayer","staff","machine","mixer","bricklayer","excavator_3t","dumper_3t","saw","tempo","plant"]
+		["mixer","bricklayer","staff","machine","mixer","bricklayer","excavator_3t","dumper_3t","saw","tempo","plant"],
+		["dumper_3t","staff","machine","roller","tempo","roller","plant","compactor","dumper_3t"]
 	]
-	var limits := [43200,108000,216000,570000,960000]
+	var limits := [43200,108000,216000,570000,960000,1440000]
 	var step: float = Game.catalog.balance.hold_interval
 	# Disable optional events for repeatable timings. The first stage is played actively.
 	# Thereafter hold for three minutes per ten in the garden and two per ten on later jobs.
@@ -565,8 +614,12 @@ func test_pacing() -> void:
 		if site == 4:
 			print("First Extension sign-off in minutes: ",first_house/60.0)
 			check(first_house > 0 and first_house < 1320*60,"Utility Annex signs off at least six hours sooner")
+		if site == 5:
+			print("First Car Park sign-off in minutes: ",first_house/60.0)
+			check(first_house > 0 and first_house <= 120*60,"The trial bay is a short first job on Mill Lane")
+			check(game.level("roller") > 0,"The road roller is affordable during a normal campaign run")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
-		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
+		check(game.state.done and elapsed <= limits[site], "Six-part contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:
 			check(game.start_next(), "New contract starts only after confirmation")
 
@@ -579,7 +632,7 @@ func test_expansion() -> void:
 	check(game.buy(item("excavator_3t"),1) and game.buy(item("excavator_3t"),1), "Buy and upgrade the 3-tonne excavator")
 	check(not game.buy(item("mixer"),1), "Cement mixer unlocks with House Extension")
 	check(game.operator_for(item("excavator_3t")) == "Company owner", "Unstaffed machinery has a fallback operator")
-	check(game.buy(item("driver"),1) and game.operator_for(item("excavator_3t")) == "Excavator operators", "Specialists receive automatic assignments")
+	check(game.buy(item("driver"),1) and game.operator_for(item("excavator_3t")) == "Plant operators", "Specialists receive automatic assignments")
 	check(game.production.machine_power(game,item("excavator_3t"),"excavate") > game.production.machine_power(game,item("excavator_3t"),"pave"), "Machine specialty boosts the relevant activity")
 	game.state.site = 4
 	game.state.levels.bricklayer = 1
