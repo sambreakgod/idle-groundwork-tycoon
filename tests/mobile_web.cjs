@@ -62,9 +62,7 @@ async function loadGame(page, reload = false) {
   const startup = page.waitForEvent('console', {
     predicate: message => message.text().includes('Compatibility - Using Device'),
   });
-  if (reload) await page.reload();
-  else await page.goto(baseURL);
-  await startup;
+  await Promise.all([startup, reload ? page.reload() : page.goto(baseURL)]);
 }
 
 async function holdSite(page, context, engine) {
@@ -154,12 +152,142 @@ async function checkPatioInstallation(page, seedPage) {
   }
 }
 
-async function checkMobile(engine, device) {
+async function checkExtensionConstruction(page, seedPage) {
+  for (const house of [0, 1]) {
+    for (const [stage, colour] of [[3,[171,183,177]], [4,[188,181,165]], [7,[201,198,181]]]) {
+      await page.goto(seedPage);
+      await savedGame(page, { site: 4, house, stage, work: 0.99999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
+      await loadGame(page);
+      await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === stage);
+      await page.touchscreen.tap(341, 70);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.touchscreen.tap(180, 305);
+      await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === stage + 1);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await countWorksiteColour(page, colour, [32, 435, 325, 210]) > 16,
+        `Extension ${house + 1} should render completed construction stage ${stage + 1}`);
+    }
+    await page.goto(seedPage);
+    await savedGame(page, { site: 4, house, stage: 8, work: 0.93, stage_workload: 1 });
+    await loadGame(page);
+    await waitForSave(page, save => save.site === 4 && save.house === house && save.stage === 8);
+    await page.touchscreen.tap(341,70);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const roof = house === 0 ? [72,92,115] : [41,108,112];
+    assert.ok(await countWorksiteColour(page, roof, [32, 425, 325, 175]) > 16,
+      `Extension ${house + 1} should render the roof being fitted`);
+  }
+}
+
+async function checkEstateSignoffs(page, seedPage, signoffs) {
+  for (const { site, house, stage, stageBonus, bonus } of signoffs) {
+    await page.goto(seedPage);
+    // Start in the final few units and use real touch to trigger sign-off.
+    await savedGame(page, { site, house, stage, work: 0.99999999, stage_workload: 1, balance: 100 });
+    await loadGame(page);
+    await waitForSave(page, save => save.site === site && save.house === house && save.stage === stage && save.balance === 100);
+    await page.touchscreen.tap(180, 305);
+    const checkpoint = await waitForSave(page, save => save.site === site && save.house === house + 1 && save.stage === 0);
+    assert.equal(checkpoint.done, false);
+    assert.equal(checkpoint.bonus, 0);
+    assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
+  }
+  await loadGame(page, true);
+  const latestSite = signoffs.at(-1).site;
+  await waitForSave(page, save => save.site === latestSite && save.house === 2 && save.stage === 0);
+}
+
+async function checkPreviousEstates(page, context, engine, seedPage) {
+  assert.equal(await page.evaluate(() => crossOriginIsolated), false);
+  const image = (await page.screenshot()).toString('base64');
+  const siteIsVisible = await page.evaluate(async encoded => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${encoded}`;
+    await image.decode();
+    const copy = document.createElement('canvas');
+    copy.width = image.naturalWidth;
+    copy.height = image.naturalHeight;
+    const context = copy.getContext('2d');
+    context.drawImage(image, 0, 0);
+    // Sample the top half of the estate below the HUD.
+    const pixels = context.getImageData(15, 150, 360, 255).data;
+    let lawn = 0;
+    let brick = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [r, g, b] = pixels.subarray(i, i + 3);
+      if (g > 115 && g > r * 1.12 && g > b * 1.3) lawn++;
+      if (r > 140 && r > g * 1.25 && g > b) brick++;
+    }
+    // Each lot should contain a roof and building, including the houses in
+    // the cached layer. Sample away from the street and the numbered tags.
+    const roofs = [[88,220],[288,277],[90,378],[288,431],[84,536],[288,594]];
+    const allHousesVisible = roofs.every(([x,y]) => {
+      const pixels = context.getImageData(x-25,y-20,50,40).data;
+      let building = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r,g,b] = pixels.subarray(i,i+3);
+        if (g < 135 && b > g*0.7 && (r >= g*1.15 || b > r*0.68)) building++;
+      }
+      return building > 150;
+    });
+    return lawn > 3000 && brick > 300 && allHousesVisible;
+  }, image);
+  assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
+  await page.touchscreen.tap(180, 305);
+  await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
+  // The headless suite checks the full pacing curve. Seed a near-affordable
+  // balance in this isolated browser context to exercise the real hold and
+  // purchase paths without making the browser test grind for two minutes.
+  await page.goto(seedPage);
+  assert.equal((await savedGame(page, { balance: 22.3 })).balance, 22.3);
+  await loadGame(page);
+  await holdSite(page, context, engine);
+  await page.touchscreen.tap(118, 817); // Upgrades tab
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.touchscreen.tap(329, 191); // Buy the shovel
+  const purchased = await waitForSave(page, save => save.levels.dig === 1 && save.house === 0);
+  await loadGame(page, true);
+  await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);
+  await page.touchscreen.tap(180, 305);
+  await waitForSave(page, save => save.levels.dig === 1 && (
+    save.stage > purchased.stage || save.work > purchased.work
+  ));
+  await checkDrainageInstallation(page, seedPage);
+  await checkPatioInstallation(page, seedPage);
+  await checkEstateSignoffs(page, seedPage, [
+    { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
+    { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
+    { site: 1, house: 0, stage: 4, stageBonus: 72, bonus: 40 },
+    { site: 1, house: 1, stage: 4, stageBonus: 72, bonus: 55 },
+    { site: 2, house: 0, stage: 4, stageBonus: 210, bonus: 150 },
+    { site: 2, house: 1, stage: 4, stageBonus: 210, bonus: 175 },
+    { site: 3, house: 0, stage: 6, stageBonus: 336, bonus: 260 },
+    { site: 3, house: 1, stage: 6, stageBonus: 336, bonus: 320 },
+  ]);
+  for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(({ width, height }) => {
+      const box = document.querySelector('#canvas').getBoundingClientRect();
+      return Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
+    }, { width, height });
+  }
+}
+
+async function checkHouseExtensions(page, context, engine, seedPage) {
+  await checkExtensionConstruction(page, seedPage);
+  await checkEstateSignoffs(page, seedPage, [
+    { site: 4, house: 0, stage: 8, stageBonus: 684, bonus: 520 },
+    { site: 4, house: 1, stage: 8, stageBonus: 684, bonus: 610 },
+  ]);
+}
+
+async function checkMobile(engine, device, scenario, retry = true) {
   const options = engine === chromium ? {
     executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   } : {};
   const browser = await engine.launch(options);
+  let started = false;
   try {
     const context = await browser.newContext({
       ...devices[device], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1,
@@ -177,112 +305,31 @@ async function checkMobile(engine, device) {
       }
     });
     await loadGame(page);
+    started = true;
     await waitForSave(page, save => save.tutorial === 0);
-    assert.equal(await page.evaluate(() => crossOriginIsolated), false);
-    const image = (await page.screenshot()).toString('base64');
-    const siteIsVisible = await page.evaluate(async encoded => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${encoded}`;
-      await image.decode();
-      const copy = document.createElement('canvas');
-      copy.width = image.naturalWidth;
-      copy.height = image.naturalHeight;
-      const context = copy.getContext('2d');
-      context.drawImage(image, 0, 0);
-      // Sample the top half of the estate below the HUD.
-      const pixels = context.getImageData(15, 150, 360, 255).data;
-      let lawn = 0;
-      let brick = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const [r, g, b] = pixels.subarray(i, i + 3);
-        if (g > 115 && g > r * 1.12 && g > b * 1.3) lawn++;
-        if (r > 140 && r > g * 1.25 && g > b) brick++;
-      }
-      // Each lot should contain a roof and building, including the houses in
-      // the cached layer. Sample away from the street and the numbered tags.
-      const roofs = [[88,220],[288,277],[90,378],[288,431],[84,536],[288,594]];
-      const allHousesVisible = roofs.every(([x,y]) => {
-        const pixels = context.getImageData(x-25,y-20,50,40).data;
-        let building = 0;
-        for (let i = 0; i < pixels.length; i += 4) {
-          const [r,g,b] = pixels.subarray(i,i+3);
-          if (g < 135 && b > g*0.7 && (r >= g*1.15 || b > r*0.68)) building++;
-        }
-        return building > 150;
-      });
-      return lawn > 3000 && brick > 300 && allHousesVisible;
-    }, image);
-    assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
-    await page.touchscreen.tap(180, 305);
-    await waitForSave(page, save => save.tutorial === 1 && Math.abs(save.work - 0.11) < 1e-8);
-    // The headless suite checks the full pacing curve. Seed a near-affordable
-    // balance in this isolated browser context to exercise the real hold and
-    // purchase paths without making the browser test grind for two minutes.
     const seedPage = new URL('/__groundworks_test__', baseURL).href;
     await page.route(seedPage, route => route.fulfill({ contentType: 'text/html', body: '' }));
-    await page.goto(seedPage);
-    assert.equal((await savedGame(page, { balance: 22.3 })).balance, 22.3);
-    await loadGame(page);
-    await holdSite(page, context, engine);
-    await page.touchscreen.tap(118, 817); // Upgrades tab
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await page.touchscreen.tap(329, 191); // Buy the shovel
-    const purchased = await waitForSave(page, save => save.levels.dig === 1 && save.house === 0);
-    await loadGame(page, true);
-    await waitForSave(page, save => save.levels.dig === 1 && save.stamp > purchased.stamp);
-    await page.touchscreen.tap(180, 305);
-    await waitForSave(page, save => save.levels.dig === 1 && (
-      save.stage > purchased.stage || save.work > purchased.work
-    ));
-    await checkDrainageInstallation(page, seedPage);
-    await checkPatioInstallation(page, seedPage);
-    const signoffs = [
-      { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
-      { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
-      { site: 1, house: 0, stage: 4, stageBonus: 72, bonus: 40 },
-      { site: 1, house: 1, stage: 4, stageBonus: 72, bonus: 55 },
-      { site: 2, house: 0, stage: 4, stageBonus: 210, bonus: 150 },
-      { site: 2, house: 1, stage: 4, stageBonus: 210, bonus: 175 },
-      { site: 3, house: 0, stage: 6, stageBonus: 336, bonus: 260 },
-      { site: 3, house: 1, stage: 6, stageBonus: 336, bonus: 320 },
-    ];
-    for (const { site, house, stage, stageBonus, bonus } of signoffs) {
-      await page.goto(seedPage);
-      // Start in the final few units and use real touch to trigger sign-off.
-      await savedGame(page, { site, house, stage, work: 0.99999999, stage_workload: 1, balance: 100 });
-      await loadGame(page);
-      await waitForSave(page, save => save.site === site && save.house === house && save.stage === stage && save.balance === 100);
-      await page.touchscreen.tap(180, 305);
-      const checkpoint = await waitForSave(page, save => save.site === site && save.house === house + 1 && save.stage === 0);
-      assert.equal(checkpoint.done, false);
-      assert.equal(checkpoint.bonus, 0);
-      assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
-    }
-    await loadGame(page, true);
-    await waitForSave(page, save => save.site === 3 && save.house === 2 && save.stage === 0);
-    for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
-      await page.setViewportSize({ width, height });
-      await page.waitForFunction(({ width, height }) => {
-        const box = document.querySelector('#canvas').getBoundingClientRect();
-        return Math.abs(box.width - width) < 2 && Math.abs(box.height - height) < 2;
-      }, { width, height });
-    }
-    assert.ok(errors.length === 0, `${engine.name()} reported: ${[...new Set(errors)].join(" | ")}`);
+    await scenario(page, context, engine, seedPage);
+    assert.ok(errors.length === 0, `${engine.name()} reported: ${[...new Set(errors)].join(' | ')}`);
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, visible drainage and patio stages, first two sign-offs on each estate, reload and portrait resize passed`);
+    console.log(`${engine.name()}: ${scenario.name} passed`);
+  } catch (error) {
+    if (started || engine !== webkit || !retry || !error.message.includes('Page crashed')) throw error;
+    console.warn('WebKit crashed during startup. Retrying once with a fresh browser.');
   } finally {
     await browser.close();
   }
+  if (!started) await checkMobile(engine, device, scenario, false);
 }
 
 (async () => {
-  if (process.argv.includes('--webkit')) {
-    await checkMobile(webkit, 'iPhone 13');
-  } else {
-    await checkMobile(chromium, 'Pixel 7');
-  }
+  const useWebKit = process.argv.includes('--webkit');
+  const engine = useWebKit ? webkit : chromium;
+  const device = useWebKit ? 'iPhone 13' : 'Pixel 7';
+  await checkMobile(engine, device, checkPreviousEstates);
+  await checkMobile(engine, device, checkHouseExtensions);
 })().catch(error => {
   console.error(error.stack);
   console.error(error.message);

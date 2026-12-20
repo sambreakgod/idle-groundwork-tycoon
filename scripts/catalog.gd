@@ -11,7 +11,7 @@ static func load_contracts() -> Dictionary:
 		for stage_index in range(stages.size()):
 			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
 		for property: Dictionary in data.playable[index].get("properties", []):
-			for source in ["manual","crew","barrow","dumper","compactor","excavation","handler","saw"]:
+			for source in ["manual","crew","barrow","dumper","compactor","excavation","handler","saw","mixer"]:
 				var key: String = source+"_stages"
 				if property.has(key):
 					property[key] = property[key].map(func(stage: float) -> int: return int(stage))

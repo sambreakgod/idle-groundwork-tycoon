@@ -285,9 +285,6 @@ func draw_scene() -> void:
 	var loading: bool = activity in ["","excavate","clear","aggregate"]
 	var pouring: bool = activity == "concrete"
 	var cycle := fposmod(motion,7.0)
-	if stage[2] == "extension_done" and (closeup or not game.state.done):
-		for bay in range(floori(fraction*7)):
-			objects.append([iso(bay+1, 5.8),"extension",bay])
 	for role: String in game.production.CREW_POWER:
 		if game.level(role)>0 and roles.size()<8:
 			roles.append(role)
@@ -402,7 +399,6 @@ func draw_object(p: Vector2, kind: String, detail: Variant, motion: float, zoom 
 		"crew": worker(motion, detail)
 		"vehicle": draw_vehicle(detail[0],motion if detail[1] else 0.0,detail[1])
 		"pour": concrete_delivery(detail)
-		"extension": extension_bay(detail)
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 
 func building(tier: int) -> void:
