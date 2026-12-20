@@ -8,7 +8,7 @@
     ["Construction Empire", ["Skyscraper", "Reservoir", "Container Port", "Motorway", "International Airport"]]
   ],
   "playable": [
-    {"address": "18 Bramble Lane", "pay": 2.5, "bonus": 160,
+    {"address": "18 Bramble Lane", "street": "Bramble Lane", "pay": 2.5, "bonus": 160,
       "properties": [
         {"name":"Starter Garden","number":18,"challenge":"A modest garden with a light dig and a short turf run.","tip":"Start with Sharp shovel, then hire Alfie.","workload":[0.94,0.85,0.90,0.92],"signoff":15,"look":"starter"},
         {"name":"Narrow Gate","number":20,"challenge":"A tight side passage makes hand clearing and digging the fastest option.","tip":"Hand work is 18% faster. Wheelbarrows lose 25% output here.","workload":[1.00,1.02,0.73,0.89],"manual":1.18,"barrow":0.75,"signoff":18,"look":"gate","stages_named":{"0":"Clear the side passage","1":"Hand-dig the narrow beds"}},
@@ -23,12 +23,21 @@
       ["Level the ground", "pit", "graded", 520, 90, "", 30, "m² ground levelled"],
       ["Lay the lawn", "graded", "lawn", 790, 130, "", 30, "m² turf laid"]
     ]},
-    {"address": "7 Rowan Close", "pay": 4, "bonus": 600, "stages": [
-      ["Excavate the drive", "old", "pit", 800, 100, "", 12, "m³ soil excavated"],
-      ["Deliver aggregate", "pit", "gravel", 960, 145, "", 18, "t aggregate delivered"],
-      ["Spread and compact", "gravel", "compacted", 1250, 180, "", 45, "m² sub-base compacted"],
-      ["Lay the block paving", "compacted", "paving", 1600, 215, "", 45, "m² block paving laid"],
-      ["Finish the edging", "paving", "edged", 1800, 240, "", 26, "m edging finished"]
+    {"address": "7 Rowan Close", "street": "Rowan Close", "pay": 4, "bonus": 600,
+      "properties": [
+        {"name":"Short Drive","number":7,"challenge":"A compact single-car drive with room to work by hand.","tip":"Hand work is 15% faster here.","workload":[0.70,0.65,0.72,0.68,0.62],"quantities":[7,10,25,25,18],"manual":1.15,"signoff":40,"look":"short_drive","stages_named":{"0":"Lift the old drive","3":"Pave the single bay"}},
+        {"name":"Long Drive","number":9,"challenge":"A long approach means extra digging and repeated aggregate runs.","tip":"Dumpers gain 30% output on excavation and aggregate delivery.","workload":[1.18,1.28,0.86,0.91,0.88],"quantities":[16,24,56,56,34],"dumper":1.30,"dumper_stages":[0,1],"signoff":55,"look":"long_drive","stages_named":{"1":"Haul aggregate up the drive"}},
+        {"name":"Steep Drive","number":11,"challenge":"A sloping entrance needs more work to make the base firm.","tip":"The Wacker plate gains 35% output on compaction.","workload":[0.93,0.86,1.35,0.92,0.86],"quantities":[12,18,43,43,25],"compactor":1.35,"compactor_stages":[2],"signoff":65,"look":"steep_drive","stages_named":{"2":"Compact the steep base"}},
+        {"name":"Curved Drive","number":13,"challenge":"A sweeping corner needs a slower, hand-finished edge.","tip":"Hand work is 22% faster during paving and edging.","workload":[0.84,0.85,0.88,1.04,1.18],"quantities":[11,16,40,40,34],"manual":1.22,"manual_stages":[3,4],"signoff":70,"look":"curved_drive","stages_named":{"3":"Lay the curve in blocks","4":"Trim the curved border"}},
+        {"name":"Double Drive","number":15,"challenge":"Two parking bays need a broader, even bed of aggregate.","tip":"Crew output is 22% higher during compaction and paving.","workload":[0.95,1.05,1.03,1.17,0.91],"quantities":[15,22,55,55,29],"crew":1.22,"crew_stages":[2,3],"signoff":80,"look":"double_drive","stages_named":{"2":"Compact the two bays","3":"Pave the double drive"}},
+        {"name":"Turning Court","number":17,"challenge":"The largest drive needs a turning area and a firm entrance.","tip":"Dumpers gain 20% on aggregate delivery. The Wacker plate gains 20% on compaction.","workload":[0.94,1.07,1.08,1.13,0.99],"quantities":[17,25,62,62,35],"dumper":1.20,"dumper_stages":[1],"compactor":1.20,"compactor_stages":[2],"signoff":95,"look":"turning_court","stages_named":{"3":"Pave the turning court","4":"Finish the entrance kerbs"}}
+      ],
+      "stages": [
+      ["Excavate the drive", "old", "pit", 800, 100, "excavate", 12, "m³ soil excavated"],
+      ["Deliver aggregate", "pit", "gravel", 960, 145, "aggregate", 18, "t aggregate delivered"],
+      ["Spread and compact", "gravel", "compacted", 1250, 180, "compact", 45, "m² sub-base compacted"],
+      ["Lay the block paving", "compacted", "paving", 1600, 215, "pave", 45, "m² block paving laid"],
+      ["Finish the edging", "paving", "edged", 1800, 240, "finish", 26, "m edging finished"]
     ]},
     {"address": "42 Foxglove Road", "pay": 6.5, "bonus": 2200, "stages": [
       ["Excavate trenches", "lawn", "trench", 2800, 270, "", 18, "m³ soil excavated"],

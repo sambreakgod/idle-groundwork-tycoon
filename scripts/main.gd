@@ -56,8 +56,8 @@ var stage: Label
 var meter: ProgressBar
 var hint: Label
 var contract_status: Label
-var property_statuses: Array[Label] = []
-var briefs_open := false
+var property_statuses := {}
+var briefs_open := {}
 var celebration := 0.0
 var target_progress := 0.0
 var report_pending := false
@@ -681,23 +681,26 @@ func build_contracts() -> void:
 			if index < game.catalog.contracts.playable.size():
 				var properties: Array = game.catalog.contracts.playable[index].get("properties", [])
 				if not properties.is_empty():
-					add_property_briefs(list,properties)
+					add_property_briefs(list,index,properties)
 			index += 1
 
-func add_property_briefs(list: VBoxContainer, properties: Array) -> void:
+func add_property_briefs(list: VBoxContainer, site: int, properties: Array) -> void:
+	var street: String = game.catalog.contracts.playable[site].street
 	var briefs := box(true,10)
-	var toggle := action("Bramble Lane · 6 property briefs",func() -> void:
-		briefs_open = not briefs_open
-		briefs.visible = briefs_open)
+	briefs.visible = briefs_open.get(site,false)
+	var toggle := action("%s · %d property briefs" % [street,properties.size()],func() -> void:
+		briefs.visible = not briefs.visible
+		briefs_open[site] = briefs.visible)
 	toggle.toggle_mode = true
-	toggle.button_pressed = briefs_open
+	toggle.button_pressed = briefs.visible
 	list.add_child(toggle)
 	list.add_child(briefs)
-	briefs.visible = briefs_open
+	var badges: Array[Label] = []
+	property_statuses[site] = badges
 	for property: Dictionary in properties:
 		var body := box(true,7)
 		panel(briefs,PANEL,20).add_child(body)
-		var heading := label("%d Bramble Lane  ·  %s" % [property.number,property.name],32,INK,true)
+		var heading := label("%d %s  ·  %s" % [property.number,street,property.name],32,INK,true)
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(heading)
 		var challenge := label(property.challenge,27,MUTE)
@@ -708,7 +711,7 @@ func add_property_briefs(list: VBoxContainer, properties: Array) -> void:
 		body.add_child(advice)
 		var status := label("",25,GOLD,true)
 		body.add_child(status)
-		property_statuses.append(status)
+		badges.append(status)
 
 func next_button(parent: Node) -> void:
 	parent.add_child(action("View contract report",show_report,true))
@@ -761,16 +764,20 @@ func update_display() -> void:
 	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(contract_status):
 		contract_status.text = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
-	for index in range(property_statuses.size()):
-		var status := property_statuses[index]
-		var complete := index < game.signed_off_houses(0)
-		if complete:
-			status.text = "SIGNED OFF"
-		else:
-			var property := game.catalog.property_at(0,index)
-			var phase := "ON SITE" if game.state.site == 0 and index == game.state.house else "UPCOMING"
-			status.text = "%s  ·  %s sign-off" % [phase,game.economy.pounds(property.signoff)]
-		status.add_theme_color_override("font_color",GREEN if complete else GOLD)
+	for site: int in property_statuses:
+		var badges: Array = property_statuses[site]
+		var completed := game.signed_off_houses(site)
+		for index in range(badges.size()):
+			var status: Label = badges[index]
+			var signed_off := index < completed
+			if signed_off:
+				status.text = "SIGNED OFF"
+			else:
+				var property := game.catalog.property_at(site,index)
+				var active: bool = game.state.site == site and index == game.state.house
+				var phase := "ON SITE" if active else ("UPCOMING" if site == game.state.site else "AWAITING CONTRACT")
+				status.text = "%s  ·  %s sign-off" % [phase,game.economy.pounds(property.signoff)]
+			status.add_theme_color_override("font_color",GREEN if signed_off else GOLD)
 	if is_instance_valid(stage):
 		var property := game.catalog.property_at(game.state.site,game.state.house)
 		title.text = property.name if not property.is_empty() and not game.state.done else game.catalog.title(game.state.site)

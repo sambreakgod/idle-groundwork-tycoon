@@ -174,21 +174,26 @@ async function checkMobile(engine, device) {
     await waitForSave(page, save => save.levels.dig === 1 && (
       save.stage > purchased.stage || save.work > purchased.work
     ));
-    for (const [house, bonus] of [[0,15],[1,18]]) {
+    const signoffs = [
+      { site: 0, house: 0, stage: 3, stageBonus: 39, bonus: 15 },
+      { site: 0, house: 1, stage: 3, stageBonus: 39, bonus: 18 },
+      { site: 1, house: 0, stage: 4, stageBonus: 72, bonus: 40 },
+      { site: 1, house: 1, stage: 4, stageBonus: 72, bonus: 55 },
+    ];
+    for (const { site, house, stage, stageBonus, bonus } of signoffs) {
       await page.goto(seedPage);
-      // Keep both properties one tap from their finish to test the real handoff
-      // and milestone checkpoint without replaying the full idle workload.
-      await savedGame(page, { house, stage: 3, work: 0.99999, stage_workload: 1, balance: 100 });
+      // Start in the final few units and use real touch to trigger sign-off.
+      await savedGame(page, { site, house, stage, work: 0.999999, stage_workload: 1, balance: 100 });
       await loadGame(page);
-      await waitForSave(page, save => save.house === house && save.stage === 3 && save.balance === 100);
+      await waitForSave(page, save => save.site === site && save.house === house && save.stage === stage && save.balance === 100);
       await page.touchscreen.tap(180, 305);
-      const certificate = await waitForSave(page, save => save.house === house + 1 && save.stage === 0);
-      assert.equal(certificate.done, false);
-      assert.equal(certificate.bonus, 0);
-      assert.ok(certificate.balance >= 139 + bonus && certificate.balance < 140 + bonus);
+      const checkpoint = await waitForSave(page, save => save.site === site && save.house === house + 1 && save.stage === 0);
+      assert.equal(checkpoint.done, false);
+      assert.equal(checkpoint.bonus, 0);
+      assert.ok(checkpoint.balance >= 100 + stageBonus + bonus && checkpoint.balance < 101 + stageBonus + bonus);
     }
     await loadGame(page, true);
-    await waitForSave(page, save => save.house === 2 && save.stage === 0);
+    await waitForSave(page, save => save.site === 1 && save.house === 2 && save.stage === 0);
     for (const [width, height] of [[360, 640], [390, 844], [430, 932]]) {
       await page.setViewportSize({ width, height });
       await page.waitForFunction(({ width, height }) => {
@@ -200,7 +205,7 @@ async function checkMobile(engine, device) {
     if (sawWebkitSelfBlit) {
       console.warn('Linux WebKit reported the known Godot framebuffer self-blit diagnostic.');
     }
-    console.log(`${engine.name()}: touch, sustained work, purchase, first two house sign-offs, reload and portrait resize passed`);
+    console.log(`${engine.name()}: touch, sustained work, purchase, Garden Clearance and Driveway sign-offs, reload and portrait resize passed`);
   } finally {
     await browser.close();
   }

@@ -7,6 +7,16 @@ const HOUSES = preload("res://assets/estate-houses.webp")
 const SURFACE = preload("res://assets/ground.png")
 const ROWS := ["rubbish","earth","pit","graded","lawn","old","gravel","compacted","paving","trench","pipe","chambers","restored","edged","kerb","flagstones"]
 
+# Inclusive x bounds for the six rows of each Rowan Close work area.
+const DRIVEWAY_ROWS := {
+	"short_drive": [[3,5],[2,6],[2,6],[2,6],[2,6],[3,5]],
+	"long_drive": [[0,7],[0,8],[0,8],[0,8],[6,8],[6,8]],
+	"steep_drive": [[3,7],[3,7],[2,7],[2,7],[2,7],[2,7]],
+	"curved_drive": [[0,3],[0,4],[1,5],[2,6],[4,7],[5,8]],
+	"double_drive": [[0,7],[0,8],[0,8],[0,8],[1,8],[1,8]],
+	"turning_court": [[2,7],[1,8],[0,8],[0,8],[0,8],[0,7]],
+}
+
 var house_index := -1
 var property_look := ""
 var closeup := false
@@ -41,9 +51,12 @@ func update_plot(game) -> void:
 		cells.clear()
 		sections.clear()
 		# Snake across adjacent rows so the worker follows the leading edge.
+		var rows: Array = DRIVEWAY_ROWS.get(property_look,[])
 		for y in range(3,9):
 			for col in range(9):
 				var x := col if y%2 else 8-col
+				if not rows.is_empty() and (x < rows[y-3][0] or x > rows[y-3][1]):
+					continue
 				if after in ["trench","pipe","chambers"] and y not in [4,7]:
 					continue
 				if after == "chambers" and x not in [1,4,7]:
@@ -76,15 +89,57 @@ func _draw() -> void:
 	for y in range(3,9):
 		for x in range(9):
 			var rank: int = sections.get(Vector2i(x,y),cells.size())
+			if site == 1 and rank == cells.size():
+				continue
 			var on_plot := x in range(1,8) and y in range(4,8)
 			var adjacent := not on_plot or (x not in [1,7] and y not in [4,7])
 			var perimeter_stage := after in ["set_out","footings","concrete_footings","blocks"]
 			var surface := after if rank < completed or (site >= 3 and (not on_plot or (perimeter_stage and adjacent))) else before
 			terrain(x,y,surface)
 	if house_index >= 0:
-		draw_property_details()
+		if site == 1:
+			draw_driveway_details()
+		else:
+			draw_property_details()
 	if house_index >= 0 and extension_finished and not closeup:
 		draw_finished_extension()
+
+func draw_driveway_details() -> void:
+	# The work area has a recognisable boundary before and after paving.
+	var rows: Array = DRIVEWAY_ROWS[property_look]
+	for row in range(rows.size()):
+		for side in [0,1]:
+			var p := iso(rows[row][side],row+3)+Vector2(0,23)
+			p += Vector2(-28 if side == 0 else 28,-15 if side == 0 else 14)
+			var colour := Color("#e1c9aa") if after == "edged" and completed == cells.size() else Color("#b88b5c")
+			line(p-Vector2(10,4),p+Vector2(11,7),Color("#554c42"),8)
+			line(p-Vector2(10,5),p+Vector2(11,6),colour,4)
+	match property_look:
+		"short_drive":
+			draw_flower_pot(Vector2(678,456),Color("#f2d788"))
+			draw_flower_pot(Vector2(708,473),Color("#f2d788"))
+		"long_drive":
+			for n in range(4):
+				drive_stake(Vector2(648+n*29,421+n*16),Color("#efbc53"))
+		"steep_drive":
+			for n in range(5):
+				var p := Vector2(711+n*22,414+n*12)
+				poly([[p.x-15,p.y],[p.x+10,p.y-12],[p.x+24,p.y-4],[p.x,p.y+8]],Color("#a6a19b"),INK,2)
+				line(p+Vector2(1,7),p+Vector2(1,19),Color("#665e56"),3)
+		"curved_drive":
+			for n in range(4):
+				draw_flower_pot(Vector2(653+n*34,446+n*13),Color("#f492a0"))
+		"double_drive":
+			for n in range(4):
+				drive_stake(Vector2(625+n*54,388+n*29),Color("#d7ae70"))
+		"turning_court":
+			for n in range(5):
+				draw_flower_pot(Vector2(704+n*27,414+n*15),Color("#e7cf7a"))
+
+func drive_stake(p: Vector2, colour: Color) -> void:
+	oval(p+Vector2(6,4),12,5,Color("#24393276"))
+	line(p,p-Vector2(0,33),Color("#67503c"),8)
+	line(p-Vector2(1,24),p-Vector2(1,32),colour,7)
 
 func draw_property_details() -> void:
 	match property_look:
@@ -196,7 +251,11 @@ func terrain(x: int, y: int, kind: String) -> void:
 	if kind in ["trench","pipe","chambers"] and not drain:
 		kind = "lawn"
 	if kind == "edged":
-		kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
+		if site == 1:
+			# Keep the new block paving warm and use separate kerbs for the finished border.
+			kind = "paving"
+		else:
+			kind = "kerb" if x in [0,8] or y in [3,8] else "edged"
 	var uv := Rect2((index * 7 + y) % 9 * 88, ROWS.find(kind) * 50, 88,50)
 	draw_texture_rect_region(SURFACE,Rect2(p-Vector2(44,25),Vector2(88,50)),uv)
 	if channel or (kind == "pit" and (x == 0 or y == 3)):

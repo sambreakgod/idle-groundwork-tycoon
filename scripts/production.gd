@@ -45,7 +45,8 @@ static func sources(game, offline: bool) -> Vector2:
 
 static func machine_power(game, item: Dictionary, activity: String) -> float:
 	var specialty: float = game.catalog.balance.machine_activity_bonus if activity in item.activities else 0.0
-	var access: float = game.property_output("barrow") if item.id == "barrow" else 1.0
+	var source: String = "dumper" if item.id == "dumper_3t" else item.id
+	var access: float = game.property_output(source)
 	return float(item.power) * (1.0 + specialty) * access
 
 static func workflow(game) -> float:

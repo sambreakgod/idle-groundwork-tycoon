@@ -11,17 +11,18 @@ static func load_contracts() -> Dictionary:
 		for stage_index in range(stages.size()):
 			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
 		for property: Dictionary in data.playable[index].get("properties", []):
-			for source in ["manual","crew","barrow"]:
+			for source in ["manual","crew","barrow","dumper","compactor"]:
 				var key: String = source+"_stages"
 				if property.has(key):
 					property[key] = property[key].map(func(stage: float) -> int: return int(stage))
+			var quantities: Array = property.get("quantities",[])
 			var property_stages := stages.duplicate(true)
 			for stage_index in range(stages.size()):
 				var factor: float = property.workload[stage_index]
 				var stage: Array = property_stages[stage_index]
 				stage[0] = property.get("stages_named", {}).get(str(stage_index), stage[0])
 				stage[3] *= factor
-				stage[6] = maxf(1.0, roundf(stage[6] * factor))
+				stage[6] = quantities[stage_index] if not quantities.is_empty() else maxf(1.0,roundf(stage[6]*factor))
 			property.stages = property_stages
 	return data
 
