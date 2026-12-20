@@ -800,7 +800,10 @@ func update_display() -> void:
 			hint.text = "Crew boost  •  +50%% automatic work for %ds" % ceili(event.boost)
 		elif game.stage_data().size() > 7 and not game.state.done:
 			var current := game.stage_data()
-			hint.text = "%.1f / %.0f %s" % [float(current[6])*fraction,float(current[6]),current[7]]
+			if current[2] == "chambers":
+				hint.text = "%d / %d %s" % [floori(float(current[6])*fraction),int(current[6]),current[7]]
+			else:
+				hint.text = "%.1f / %.0f %s" % [float(current[6])*fraction,float(current[6]),current[7]]
 		else:
 			hint.text = "Job signed off" if game.state.done else "Tap or hold to work"
 	for p: Dictionary in prices:

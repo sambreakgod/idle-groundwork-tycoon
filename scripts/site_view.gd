@@ -299,10 +299,12 @@ func draw_scene() -> void:
 	for i in range(roles.size()):
 		var t := fposmod(motion*0.155+i*0.37,1.0)
 		var dest := iso(1+(i*3)%7,4+i%4)
-		if stage[2] in ["trench","pipe","chambers"]:
-			dest = iso(1+(i*3)%7,4 if i%2==0 else 7)+Vector2(-30,22)
+		if game.state.site == 2:
+			var work_index := mini(plot.completed+i,plot.cells.size()-1)
+			var cell: Vector2i = plot.cells[work_index]
+			dest = iso(cell.x,cell.y)+Vector2(38,29)
 		var materials := iso(7.7,2.8)
-		if activity in ["brick","drain","pave","concrete","setout","finish"]:
+		if game.state.site != 2 and activity in ["brick","drain","pave","concrete","setout","finish"]:
 			dest = plot.target + Vector2(46+i%3*38,-21-i/3*35)
 		if activity == "brick" and roles[i] == "labourer":
 			materials = iso(8.1,3.4)
@@ -504,6 +506,14 @@ func worker(motion: float, info: Dictionary) -> void:
 		line(Vector2(9,-35),Vector2(17,-34-lift),skin,7)
 		draw_arc(Vector2(25,-37-lift),6,0,TAU,14,Color.WHITE,3)
 		draw_rect(Rect2(12,-45-lift,14,16),Color("#ffedc6"))
+	elif not headquarters and game.activity()=="chamber":
+		var lift := 13.0 if walking else 9.0+sin(phase)*7.0
+		var p := Vector2(25,-15-lift)
+		oval(p+Vector2(0,5),16,9,INK)
+		oval(p,16,9,Color("#a9b3ac"))
+		oval(p-Vector2(0,2),15,8,Color("#d3c4a5"))
+		oval(p-Vector2(0,3),9,4,Color("#2e4242"))
+		line(Vector2(-8,-37),p+Vector2(-9,1),skin,6)
 	elif not headquarters and (game.stage_data()[2]=="pipe" or game.activity()=="drain"):
 		var lift := 18.0 if walking else 11.0+sin(phase)*10
 		line(Vector2(-9,-36),Vector2(11,-12-lift),skin,7)
