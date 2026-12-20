@@ -25,6 +25,7 @@ func _initialize() -> void:
 func run() -> void:
 	test_campaign()
 	test_properties()
+	test_driveways()
 	test_shop()
 	test_offline()
 	test_events()
@@ -128,6 +129,50 @@ func test_properties() -> void:
 		is_equal_approx(game.state.work,game.stage_data()[3]*0.5),
 		"Existing estate saves preserve the signed-off houses, balance and current stage fraction")
 	DirAccess.remove_absolute(TEST_SAVE)
+
+func test_driveways() -> void:
+	var game := Game.new()
+	game.state.site = 1
+	var properties: Array = game.site_data().properties
+	check(properties.size() == 6,"Driveway has six property briefs")
+	var short_work := float(game.stage_data()[3])
+	check(short_work < float(game.site_data().stages[0][3])*0.75,
+		"Short Drive begins with a smaller excavation")
+	check(is_equal_approx(game.production.manual(game),0.11*0.33*1.15),
+		"Short Drive favours hand work")
+	game.state.house = 1
+	game.state.stage = 1
+	var dumper := item("dumper")
+	check(is_equal_approx(game.production.machine_power(game,dumper,game.activity()),13.0*1.20*1.30),
+		"Long Drive uses the advertised dumper bonus during delivery")
+	game.state.stage = 3
+	check(is_equal_approx(game.production.machine_power(game,dumper,game.activity()),13.0),
+		"Long Drive dumper bonus ends before paving")
+	game.state.house = 2
+	game.state.stage = 2
+	game.state.levels.compactor = 1
+	check(is_equal_approx(game.production.sources(game,true).y,18.0*1.20*1.35*0.10*0.33),
+		"Steep Drive compactor bonus applies to offline production as well")
+	game.state.levels.clear()
+	game.state.house = 0
+	game.state.stage = 4
+	var plot: Control = preload("res://scripts/plot.gd").new()
+	for house in range(properties.size()):
+		plot.house_index = house
+		plot.update_plot(game)
+		check(plot.cells.size() > 0 and plot.cells.size() < 54,
+			"Driveway %d has a distinct, bounded footprint" % (house+1))
+		game.state.work = game.stage_data()[3]-0.01
+		var expected: float = properties[house].signoff + 240.0*Game.catalog.balance.stage_bonus
+		var result: Dictionary = Game.contract.progress(game,1.0,0.0)
+		check(result.house and game.signed_off_houses(1) == house+1 and
+			is_equal_approx(result.pay,expected + (game.state.bonus if game.state.done else 0.0)),
+			"Driveway %d signs off and pays its bonus exactly once" % (house+1))
+		if not game.state.done:
+			game.state.stage = 4
+	plot.free()
+	check(game.state.done and game.signed_off_houses(0) == 6 and Game.contract.progress(game,1,0).pay == 0,
+		"Completing Rowan Close preserves earlier sign-offs and never repeats its own payouts")
 
 func test_shop() -> void:
 	var game := Game.new()
@@ -304,8 +349,13 @@ func test_scene_input() -> void:
 	scene.game.state.house = 1
 	scene.switch_tab(scene.Tab.CONTRACTS)
 	await process_frame
-	check(scene.property_statuses.size() == 6 and scene.property_statuses[0].text == "SIGNED OFF" and
-		scene.property_statuses[1].text.begins_with("ON SITE"),"The Contracts screen tracks the live property milestones")
+	check(scene.property_statuses[0].size() == 6 and scene.property_statuses[0][0].text == "SIGNED OFF" and
+		scene.property_statuses[0][1].text.begins_with("ON SITE"),"The Contracts screen tracks the live property milestones")
+	scene.game.state.site = 1
+	scene.update_display()
+	check(scene.property_statuses[1].size() == 6 and scene.property_statuses[0][5].text == "SIGNED OFF" and
+		scene.property_statuses[1][0].text == "SIGNED OFF" and scene.property_statuses[1][1].text.begins_with("ON SITE"),
+		"Contracts show the correct statuses across both estates")
 	viewport.free()
 
 func test_pacing() -> void:
@@ -326,6 +376,7 @@ func test_pacing() -> void:
 		var elapsed := 0.0
 		var tick_size := step if site == 0 else 4.0
 		var first_stage := 0.0
+		var first_house := 0.0
 		var first_purchase := {}
 		while not game.state.done and elapsed < limits[site]:
 			game.event_state.cooldown = INF
@@ -336,6 +387,8 @@ func test_pacing() -> void:
 				else:
 					game.advance(Game.production.manual(game) * tick_size / step, true, game.contract.base_pay(game) * game.catalog.balance.manual_pay)
 			elapsed += tick_size
+			if game.state.house == 1 and first_house == 0.0:
+				first_house = elapsed
 			if not plan.is_empty() and game.buy(item(plan[0]),1):
 				var purchased: String = plan.pop_front()
 				if not first_purchase.has(purchased):
@@ -352,6 +405,9 @@ func test_pacing() -> void:
 			check(first_stage >= 780 and first_stage <= 1500, "First stage takes 13–25 minutes")
 			check(elapsed >= 5*3600 and elapsed <= 6.5*3600, "Garden Clearance is modestly faster than the old 6h 43m run")
 			check(machine >= 1800 and machine <= 3600, "First equipment takes 30–60 minutes")
+		if site == 1:
+			print("First Driveway sign-off in minutes: ",first_house/60.0)
+			check(first_house > 0 and first_house < 120*60,"Short Drive signs off at least 29 minutes earlier than the old run")
 		print("Contract ", site + 1, " sign-off in minutes: ", elapsed / 60)
 		check(game.state.done and elapsed <= limits[site], "Six-house contract %d remains achievable" % (site+1))
 		if site < plans.size()-1:
