@@ -4,6 +4,7 @@
   "machine_work": 0.10,
   "hold_interval": 0.37,
   "manual_crew_share": 0.12,
+  "tap_pay": 1.0,
   "manual_pay": 0.27,
   "worker_pay": 0.30,
   "machine_pay": 0.30,

@@ -43,7 +43,7 @@ func test_campaign() -> void:
 	check(Game.catalog.contracts.chapters.size() == 6 and Game.catalog.contracts.playable.size() == 5,"Five playable jobs across a six-chapter catalogue")
 	check(not game.start_next(),"Cannot skip a contract")
 	game.manual()
-	check(is_equal_approx(game.state.work,0.11) and is_equal_approx(game.state.balance,0.07425) and game.state.tutorial == 1,"Tap earns cash, adds work and teaches hold")
+	check(is_equal_approx(game.state.work,0.11) and is_equal_approx(game.state.balance,1.0) and game.state.tutorial == 1,"Tap earns cash, adds work and teaches hold")
 	for i in range(309):
 		game.manual(true)
 	check(game.state.tutorial == 2 and game.buy(item("dig"),1),"Hold leads to an affordable first upgrade")
@@ -55,6 +55,13 @@ func test_campaign() -> void:
 	game.tick(0.5)
 	check(game.state.work > work and game.state.balance > money,"Hired crew adds work and income")
 	check(game.state.tutorial == 5,"Tutorial acknowledges automation")
+	var signoff := Game.new()
+	signoff.state.site = 4
+	signoff.state.stage = signoff.site_data().stages.size()-1
+	signoff.state.work = signoff.stage_data()[3]-0.001
+	signoff.manual()
+	check(signoff.state.house == 1 and signoff.state.balance == 1205.0 and signoff.state.earned == 1205.0,
+		"A finishing tap earns the full £1 alongside the stage and property bonuses")
 	var jobs_finished := 0
 	for site in range(5):
 		var stages: Array = game.site_data().stages
@@ -444,17 +451,18 @@ func test_scene_input() -> void:
 	click.position = p
 	click.pressed = true
 	viewport.push_input(click)
-	check(is_equal_approx(scene.game.state.work,0.11),"The construction area accepts mouse taps")
+	check(is_equal_approx(scene.game.state.work,0.11) and scene.game.state.balance == 1.0,"A mouse tap earns exactly £1")
 	click.pressed = false
 	viewport.push_input(click)
 	click.pressed = true
 	viewport.push_input(click)
-	check(is_equal_approx(scene.game.state.work,0.11),"Rapid taps cannot bypass the hold rate")
+	check(is_equal_approx(scene.game.state.work,0.22) and scene.game.state.balance == 2.0,"Distinct rapid taps each earn exactly £1")
 	scene.view._process(0.60)
-	check(scene.game.state.work > 0.11,"Holding the construction area repeats work")
+	check(scene.game.state.work > 0.22 and is_equal_approx(scene.game.state.balance,2.07425),"Holding still repeats work at the existing rate")
 	click.pressed = false
 	viewport.push_input(click)
 	var progress: float = scene.game.state.work
+	var balance: float = scene.game.state.balance
 	scene.view._process(0.60)
 	check(scene.game.state.work == progress,"Releasing stops work")
 	var touch := InputEventScreenTouch.new()
@@ -463,9 +471,16 @@ func test_scene_input() -> void:
 	touch.position = p
 	scene.view._process(0.37)
 	viewport.push_input(touch)
-	check(is_equal_approx(scene.game.state.work,progress + 0.11),"The construction area accepts touch taps")
+	check(is_equal_approx(scene.game.state.work,progress + 0.11) and is_equal_approx(scene.game.state.balance,balance+1.0),"A touch tap earns exactly £1")
 	touch.pressed = false
 	viewport.push_input(touch)
+	click.device = InputEvent.DEVICE_ID_EMULATION
+	click.pressed = true
+	viewport.push_input(click)
+	click.pressed = false
+	viewport.push_input(click)
+	click.device = 0
+	check(is_equal_approx(scene.game.state.balance,balance+1.0),"A synthetic mouse event does not pay for a touch twice")
 	scene.switch_tab(scene.Tab.UPGRADES)
 	await process_frame
 	await process_frame

@@ -14,7 +14,7 @@ const DARK := Color("#132840")
 enum Tab { SITE, UPGRADES, COMPANY, MACHINERY, CONTRACTS }
 
 const TUTORIAL := [
-	"Tap the site to work. Every action earns pounds.",
+	"Tap the site to work. Each tap earns £1.",
 	"Hold anywhere on the site to keep working.",
 	"Open Upgrades and buy Sharp shovel.",
 	"Hire Alfie in Upgrades to earn while you take a breather.",
