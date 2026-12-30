@@ -34,6 +34,8 @@ var after := ""
 var completed := -1
 var cells: Array[Vector2i] = []
 var sections := {}
+var park_layout := {}
+var parking_marking := ""
 var extension_layout := {}
 var extension_wall := Color.WHITE
 var extension_roof := Color.WHITE
@@ -67,6 +69,8 @@ func update_plot(game) -> void:
 		var layout := read_layout(property.get("layout",[]))
 		patio_levels = layout if site == 3 else {}
 		extension_layout = layout if site == 4 else {}
+		park_layout = layout if game.catalog.work_unit(site) == "zone" else {}
+		parking_marking = property.get("marking","")
 		extension_wall = Color(property.get("wall","#bd794e"))
 		extension_roof = Color(property.get("roof","#485c73"))
 		extension_height = float(property.get("height",90))
@@ -81,6 +85,8 @@ func update_plot(game) -> void:
 			for cell: Vector2i in patio_levels:
 				if after != "patio_edge" or patio_has_edging(cell):
 					cells.append(cell)
+		elif not park_layout.is_empty():
+			cells.assign(park_layout.keys())
 		elif not extension_layout.is_empty():
 			for cell: Vector2i in extension_layout:
 				if after not in FOUNDATION_STAGES or not outside_edges(cell).is_empty():
@@ -268,8 +274,98 @@ func open_chamber(p: Vector2) -> void:
 	oval(p-Vector2(0,23),15,9,Color("#2e4242"))
 	line(p+Vector2(-10,-21),p+Vector2(7,-29),Color("#67817c"),2)
 
+func draw_car_park_access() -> void:
+	var access: Vector2i = park_layout.keys()[0]
+	for cell: Vector2i in park_layout:
+		if cell.x+cell.y > access.x+access.y:
+			access = cell
+	var entry := iso(access.x,access.y)+Vector2(0,22)
+	var exit := Vector2(1059,805)
+	line(entry,exit,Color("#6a6554"),86)
+	line(entry,exit,Color("#aba39a"),76)
+	line(entry+Vector2(14,-16),exit+Vector2(14,-16),Color("#d6c6a8"),3)
+	var a := iso(-1,1)
+	var b := iso(10,1)
+	var c := iso(10,9)
+	var d := iso(-1,9)
+	poly([[a.x,a.y],[b.x,b.y],[c.x,c.y],[d.x,d.y]],Color("#b0a387"),Color("#8d8769"),4)
+	for index in range(196):
+		var p := iso(-1.0+(index*89%210)/20.0,1.0+(index*113%155)/20.0)
+		oval(p,1.7+float(index%3),1.6,Color("#cec2a0") if index%4 == 0 else Color("#7b76605e"))
+	for index in range(10):
+		var p := a.lerp(b,index/10.0)
+		line(p,p-Vector2(0,74),Color("#6a7370"),7)
+		for height in [14,33,53,70]:
+			line(p-Vector2(0,height),a.lerp(b,(index+1)/10.0)-Vector2(0,height),Color("#a6aba370"),2)
+	var post := a.lerp(b,0.68)
+	line(post,post-Vector2(0,114),Color("#49534d"),6)
+	draw_rect(Rect2(post-Vector2(28,112),Vector2(56,54)),Color("#386180"))
+	draw_rect(Rect2(post-Vector2(28,112),Vector2(56,54)),Color("#eee7d4"),false,3)
+	caption(post+Vector2(-11,-69),"P",37,Color("#fff1cc"))
+
+func draw_parking_zone() -> void:
+	var footprint := park_layout.keys()
+	footprint.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return a.x+a.y < b.x+b.y)
+	for cell: Vector2i in footprint:
+		var surface := surface_at(cell)
+		var centre := iso(cell.x,cell.y)+Vector2(0,23)
+		match surface:
+			"park_old":
+				terrain(cell.x,cell.y,"earth")
+				line(centre-Vector2(12,3),centre+Vector2(10,7),Color("#c7ac80"),4)
+			"park_dug":
+				terrain(cell.x,cell.y,"pit")
+			"park_aggregate","park_compacted":
+				terrain(cell.x,cell.y,"gravel" if surface == "park_aggregate" else "compacted")
+				for n in range(4):
+					oval(centre+Vector2(n*8-11,(cell.x*7+cell.y*3+n*5)%17-8),3,2,Color("#bdb3a0"))
+			"park_tarmac","park_marked":
+				diamond(centre,43,24,Color("#38434b"))
+				diamond(centre,41,22,Color("#484f55") if (cell.x+cell.y)%2 == 0 else Color("#454d53"))
+				for n in range(4):
+					oval(centre+Vector2(n*8-12,(cell.x*13+cell.y*7+n*3)%13-6),2,1,Color("#687178"))
+	for cell: Vector2i in footprint:
+		if surface_at(cell) != "park_marked":
+			continue
+		var p := iso(cell.x,cell.y)+Vector2(0,23)
+		draw_parking_marking(cell,p)
+
+func draw_parking_marking(cell: Vector2i, p: Vector2) -> void:
+	var paint := Color("#fff1cc")
+	if parking_marking == "traffic":
+		if cell.x%2 == 0 and cell.y%2 == 0:
+			line(p-Vector2(20,11),p+Vector2(15,8),paint,5)
+			poly([[p.x+25,p.y+13],[p.x+7,p.y+12],[p.x+17,p.y+2]],paint)
+		elif not park_layout.has(cell+Vector2i.DOWN):
+			line(p+Vector2(-35,4),p+Vector2(-4,22),paint,5)
+		return
+	for index in range(TILE_DIRECTIONS.size()):
+		var edge_cell: Vector2i = cell+TILE_DIRECTIONS[index]
+		var bay_divider := visual_house > 0 and index == 1 and cell.x%2 == 0
+		if not park_layout.has(edge_cell) or bay_divider:
+			var a: Vector2 = p+TILE_CORNERS[index]*0.91
+			var b: Vector2 = p+TILE_CORNERS[(index+1)%4]*0.91
+			line(a,b,paint,5)
+	if visual_house == 0 and cell == Vector2i(4,5):
+		line(p+Vector2(-6,9),p+Vector2(-6,-9),paint,4)
+		draw_polyline(PackedVector2Array([p+Vector2(-6,-8),p+Vector2(7,-8),p+Vector2(7,0),p+Vector2(-6,0)]),paint,4,true)
+	if parking_marking in ["accessible","service"] and cell.y%2 == 0 and cell.x%3 == 2:
+		var hatch := Color("#f2c761") if parking_marking == "service" else paint
+		for n in range(-1,2):
+			line(p+Vector2(-20+n*8,-5+n*4),p+Vector2(13+n*8,12+n*4),hatch,3.5)
+	if parking_marking == "accessible" and cell.y%2 != 0 and cell.x%2 == 0:
+		diamond(p,22,12,Color("#3a718a"))
+		oval(p-Vector2(0,4),3,2.5,paint)
+		draw_arc(p+Vector2(-3,3),5,-0.1*PI,1.2*PI,14,paint,2,true)
+		draw_polyline(PackedVector2Array([p+Vector2(0,-1),p+Vector2(1,3),p+Vector2(7,3),p+Vector2(10,7)]),paint,2,true)
+
 func _draw() -> void:
 	if site < 0:
+		return
+	if not park_layout.is_empty():
+		if closeup:
+			draw_car_park_access()
+		draw_parking_zone()
 		return
 	if house_index < 0:
 		draw_texture(MEADOW,Vector2(0,-95))

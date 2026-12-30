@@ -53,7 +53,7 @@ func operator_for(item: Dictionary) -> String:
 		return "Unassigned"
 	var role: String = item.operator
 	if level(role) > 0:
-		return {"labourer":"General labourers","driver":"Excavator operators","hauler":"Dumper drivers","grounder":"Groundworkers","bricklayer":"Bricklayers","paver":"Paving specialists"}.get(role, "Site crew")
+		return {"labourer":"General labourers","driver":"Plant operators","hauler":"Dumper drivers","grounder":"Groundworkers","bricklayer":"Bricklayers","paver":"Paving specialists"}.get(role, "Site crew")
 	return "Site crew" if milestones.progress(self)[0] > 0 else "Company owner"
 
 func level(id: String) -> int:
@@ -109,11 +109,44 @@ func tick(delta: float) -> void:
 		state.tutorial = 5
 		checkpoint.emit()
 
+static func _levels_to_cap(base: float, increment: float, cap: float) -> int:
+	if increment <= 0.0 or base >= cap:
+		return 0
+	# Decimal rates can round a whole level slightly upwards.
+	return ceili((cap - base) / increment - 1e-9)
+
+func purchase_cap(item: Dictionary) -> int:
+	var limit := int(item.max)
+	if item.id not in ["offline", "offline_speed", "offline_cash"]:
+		return limit
+	var tuning: Dictionary = catalog.balance.offline
+	# Match the specialist bonus in offline.settle. Night shift helps both
+	# channels, so it remains useful until the lower one and the hours cap out.
+	var specialist_rate := 0.03
+	var useful: int
+	if item.id == "offline":
+		var lower_rate: float = tuning.efficiency + mini(level("offline_speed"), level("offline_cash")) * specialist_rate
+		useful = maxi(_levels_to_cap(tuning.base_hours, tuning.hours_per_level, tuning.max_hours),
+			_levels_to_cap(lower_rate, tuning.efficiency_per_level, 1.0))
+	else:
+		var base_rate: float = tuning.efficiency + level("offline") * tuning.efficiency_per_level
+		useful = _levels_to_cap(base_rate, specialist_rate, 1.0)
+	# Keep existing levels in older saves even if their bonuses now overlap.
+	return maxi(level(item.id), mini(limit, useful))
+
 func quote(item: Dictionary, amount: int, budget: float = -1.0) -> Dictionary:
+	var cap := purchase_cap(item)
+	if cap < int(item.max):
+		# MAX buys and automation use the same cap without editing the catalogue.
+		item = item.duplicate()
+		item.max = cap
 	return economy.quote(item, level(item.id), amount, state.balance if budget < 0 else budget, level("discount"), company.discount(self, item))
 
+func upgrade_locked(item: Dictionary) -> bool:
+	return not company.available(self, item)
+
 func buy(item: Dictionary, amount: int, automatic: bool = false) -> bool:
-	if not company.available(self, item) or (state.done and item.scope == "site"):
+	if upgrade_locked(item) or (state.done and item.scope == "site"):
 		return false
 	var budget := minf(maxf(0.0, state.balance - state.reserve), state.allowance) if automatic else float(state.balance)
 	var order := quote(item, amount, budget)
@@ -159,7 +192,7 @@ func auto_buy(only_scope: String = "") -> bool:
 	for item: Dictionary in catalog.upgrades:
 		if item.get("office", false) or item.id in ["auto_recruit", "auto_plant", "auto_site", "account_efficiency"]:
 			continue
-		if (not only_scope.is_empty() and item.scope != only_scope) or not company.available(self, item):
+		if (not only_scope.is_empty() and item.scope != only_scope) or upgrade_locked(item):
 			continue
 		if not state.auto_scopes.get(item.scope, false) or not company.automation_available(self, item.scope):
 			continue

@@ -18,7 +18,9 @@ static func staff_level(game, id: String) -> int:
 	return maxi(1, game.level(id)) if id == "accountant" and game.state.hq >= 2 else game.level(id)
 
 static func available(game, item: Dictionary) -> bool:
-	return game.state.site >= int(item.get("site", 0)) and game.state.hq >= int(item.get("hq", 0))
+	var site := int(item.get("site", 0))
+	var unlocked := int(game.state.site) > site or (int(game.state.site) == site and int(game.state.house) >= int(item.get("zone", 0)))
+	return unlocked and game.state.hq >= int(item.get("hq", 0))
 
 static func automation_available(game, scope: String) -> bool:
 	match scope:

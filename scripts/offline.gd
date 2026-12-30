@@ -1,8 +1,14 @@
 extends RefCounted
 
 static func settle(game, now: int) -> Dictionary:
-	var elapsed := now - int(game.state.stamp)
-	if game.state.stamp <= 0 or elapsed < 15 or game.state.done:
+	var previous := int(game.state.stamp)
+	if now <= previous:
+		return {}
+	# Consume this interval once, even if the shift is capped or nobody can work.
+	# The caller keeps a pre-settlement checkpoint until the write succeeds.
+	game.state.stamp = now
+	var elapsed := now - previous
+	if previous <= 0 or elapsed < 15 or game.state.done:
 		return {}
 	var balance := float(game.state.balance)
 	var stages := 0

@@ -21,7 +21,9 @@ jobs:
           engine=.runtime/godot-4.3/godot
           "$engine" --headless --editor --import --quit 2>&1 | tee import.log
           "$engine" --headless --quit-after 20 2>&1 | tee launch.log
-          "$engine" --headless --script tests/prototype_test.gd 2>&1 | tee tests.log
+          for suite in tests/*_test.gd; do
+            timeout 15m "$engine" --headless --script "$suite" 2>&1 | tee -a tests.log
+          done
           if grep -E 'SCRIPT ERROR:|ERROR:' import.log launch.log tests.log; then exit 1; fi
       - name: Export single-threaded web build
         run: |

@@ -48,5 +48,6 @@
   {"id": "recruiter", "name": "Recruiter", "perk": "Extra automated hires per cycle with recruitment system", "cost": 6500, "growth": 1.77, "max": 5, "scope": "company", "icon": "crew", "hq": 3, "office": true},
   {"id": "contracts_manager", "name": "Contracts manager", "perk": "+3% completion bonuses per level", "cost": 9500, "growth": 1.77, "max": 5, "scope": "company", "icon": "crew", "hq": 3, "office": true},
   {"id": "plant_manager", "name": "Plant manager", "perk": "+3% plant output per level", "cost": 22000, "growth": 1.77, "max": 5, "scope": "company", "icon": "machine", "hq": 4, "office": true},
-  {"id": "operations_manager", "name": "Operations manager", "perk": "+2% total work output per level", "cost": 65000, "growth": 1.77, "max": 5, "scope": "company", "icon": "crew", "hq": 5, "office": true}
+  {"id": "operations_manager", "name": "Operations manager", "perk": "+2% total work output per level", "cost": 65000, "growth": 1.77, "max": 5, "scope": "company", "icon": "crew", "hq": 5, "office": true},
+  {"id": "roller", "scope": "machine", "icon": "machine", "name": "Road roller", "site": 5, "zone": 2, "cost": 9000, "growth": 1.82, "max": 20, "power": 112, "perk": "+112 power", "art": "roller", "operator": "driver", "activities": ["compact", "surfacing"]}
 ]
