@@ -387,13 +387,18 @@ func draw_object(p: Vector2, kind: String, detail: Variant, motion: float, zoom 
 		var build := Vector2(1.32,1.27) if detail.role=="player" else Vector2(1.03+0.14*(detail.i%3),1.02+0.1*(detail.i%2))
 		draw_set_transform(art_offset()+p*art_scale(),0,build*art_scale()*zoom)
 	match kind:
-		"cabin": building(int(detail))
+		"cabin":
+			building(int(detail))
+			brand(Vector2(0,-32),112,12)
 		"tree": tree(motion)
 		"cone": cone()
 		"pallet": pallet()
 		"soil": soil()
 		"crew": worker(motion, detail)
-		"vehicle": draw_vehicle(detail[0],motion if detail[1] else 0.0,detail[1])
+		"vehicle":
+			draw_vehicle(detail[0],motion if detail[1] else 0.0,detail[1])
+			if detail[0] != "barrow":
+				brand(Vector2(0,-18),64,9)
 		"pour": concrete_delivery(detail)
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 
@@ -469,7 +474,7 @@ func worker(motion: float, info: Dictionary) -> void:
 	var role: String = info.role
 	var phase := motion * 6.0 + int(info.i) * 2.34
 	var bob := sin(phase) * 1.5
-	var resting: bool = role=="manager" or (game.event_state.id=="tea" and role!="player") or game.state.done
+	var resting: bool = role=="manager" or (not headquarters and ((game.event_state.id=="tea" and role!="player") or game.state.done))
 	var walking: bool = info.get("walk",false) and not resting
 	var stride := sin(phase) * 8 if walking else 0.0
 	if role=="player":
@@ -618,18 +623,113 @@ func compactor(motion: float, running: bool) -> void:
 	line(Vector2(7,-15),Vector2(28,-46),INK,4)
 	line(Vector2(24,-48),Vector2(36,-43),STEEL,4)
 
+func company_tint() -> Color:
+	return Color(game.company.COLOURS[clampi(game.state.company_colour,0,game.company.COLOURS.size()-1)])
+
+func brand(p: Vector2, width: float, font_size: int) -> void:
+	if game == null:
+		return
+	var tint := company_tint()
+	var name: String = game.state.company_name
+	var font := ThemeDB.fallback_font
+	var text_width := font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	var fit := mini(font_size, maxi(5, floori(font_size * (width-8) / maxf(1,text_width))))
+	draw_style_box(pill(tint.darkened(0.40)),Rect2(p-Vector2(width*0.5,font_size),Vector2(width,font_size+6)))
+	draw_string(font,p+Vector2(-width*0.5+4,1),name,HORIZONTAL_ALIGNMENT_CENTER,width-8,fit,Color.WHITE)
+
+func hq_structure(p: Vector2, w: float, h: float, floors: int, warehouse: bool) -> void:
+	var dark := company_tint().darkened(0.28)
+	var light := company_tint().lightened(0.28)
+	draw_set_transform(art_offset()+p*art_scale(),0,Vector2.ONE*art_scale())
+	oval(Vector2(8,4),w*1.15,w*0.51,Color("#273d354f"))
+	poly([[-w,-w*0.45],[0,0],[0,-h],[-w,-h-w*0.45]],dark,INK,3)
+	poly([[0,0],[w,-w*0.45],[w,-h-w*0.45],[0,-h]],light,INK,3)
+	poly([[-w,-h-w*0.45],[0,-h-w*0.90],[w,-h-w*0.45],[0,-h]],Color("#596f76"),INK,3)
+	for n in range(1,8):
+		var x := w*n/8.0
+		line(Vector2(-w+x,-h-w*0.45-x*0.45),Vector2(x,-h-x*0.45),Color("#84989a"),2)
+	if warehouse:
+		for n in range(3):
+			var x := -w + 12 + n*w/3.0
+			var y := x*0.45
+			poly([[x,y],[x+w/3.0-12,y+(w/3.0-12)*0.45],[x+w/3.0-12,y+(w/3.0-12)*0.45-62],[x,y-62]],Color("#344858"),INK,2)
+			for k in range(6):
+				line(Vector2(x+2,y-8-k*9),Vector2(x+w/3.0-14,y+(w/3.0-14)*0.45-8-k*9),Color("#72888e"),2)
+	else:
+		for floor_index in range(floors):
+			for n in range(3):
+				var x := -w + 12 + n*w/3.0
+				window(Vector2(x,x*0.45-22-floor_index*h/floors),w/3.0-17,29,1)
+				var right := 10+n*w/3.0
+				window(Vector2(right,-right*0.45-22-floor_index*h/floors),w/3.0-17,29,-1)
+				if headquarters and n == 1:
+					var person := Vector2(right+11,-right*0.45-37-floor_index*h/floors)
+					draw_circle(person+Vector2(sin(time*2.3+floor_index)*2 if not game.state.reduced_motion else 0,0),4,Color("#364c57"))
+					line(person+Vector2(0,5),person+Vector2(0,11),Color("#364c57"),6)
+		poly([[12,-5],[42,-19],[42,-58],[12,-44]],Color("#223c4a"),INK,2)
+	brand(Vector2(0,-h+12),minf(240,w*1.3),18)
+	draw_set_transform(art_offset(),0,Vector2.ONE*art_scale())
+
+func company_van(p: Vector2) -> void:
+	draw_set_transform(art_offset()+p*art_scale(),0,Vector2.ONE*art_scale())
+	oval(Vector2(6,4),64,18,Color("#21382d66"))
+	for x in [-35,39]:
+		draw_circle(Vector2(x,-1),15,INK)
+		draw_circle(Vector2(x,-1),6,Color("#9ba7ac"))
+	poly([[-63,-15],[45,-15],[65,-28],[55,-51],[30,-68],[-63,-68]],Color("#e7e5d4"),INK,3)
+	poly([[-63,-68],[-43,-81],[37,-81],[55,-68]],Color("#f8f5e7"),INK,2)
+	poly([[32,-63],[51,-50],[53,-38],[32,-38]],Color("#426879"),INK,2)
+	draw_rect(Rect2(-60,-40,88,7),company_tint())
+	brand(Vector2(-15,-47),90,12)
+	draw_set_transform(art_offset(),0,Vector2.ONE*art_scale())
+
 func draw_hq() -> void:
 	var motion := 0.0 if game.state.reduced_motion else time
-	for i in range(9):
-		for j in range(2):
-			var tile := Vector2(570-58*i+58*j,494+32*i+32*j)
-			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(58,33),Vector2(116,66)),Rect2(i%8*88,150,88,50))
-	draw_object(Vector2(572,515),"cabin",game.state.hq,motion,3.0)
-	draw_object(Vector2(135,511),"vehicle",["barrow",false],motion,2.1)
-	draw_object(Vector2(332,566),"crew",{"i":0,"role":"manager"},motion,2.35)
-	draw_object(Vector2(925,570),"pallet",0,motion,2.25)
-	draw_object(Vector2(746,632),"cone",0,motion,2.2)
-	draw_object(Vector2(631,691),"cone",0,motion,2.2)
+	var tier: int = game.state.hq
+	var tint := company_tint()
+	# A bigger compound opens at each headquarters tier.
+	var breadth := 3 + tier
+	for i in range(breadth):
+		for j in range(4+tier):
+			var tile := Vector2(500-58*i+58*j,335+32*i+32*j)
+			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(58,33),Vector2(116,66)),Rect2((i+j)%8*88,150,88,50))
+	for i in range(6):
+		draw_object(Vector2(100+i*145,232+absf(2.5-i)*20),"tree",0,motion,1.45)
+	if tier <= 1:
+		draw_object(Vector2(530,420),"cabin",tier,motion,2.7)
+	elif tier == 2:
+		hq_structure(Vector2(520,410),135,90,1,false)
+	elif tier == 3:
+		hq_structure(Vector2(382,385),111,80,1,false)
+		hq_structure(Vector2(685,425),130,95,1,true)
+	elif tier == 4:
+		hq_structure(Vector2(340,385),172,116,1,true)
+		hq_structure(Vector2(700,420),145,143,2,false)
+	else:
+		hq_structure(Vector2(310,395),125,110,2,true)
+		hq_structure(Vector2(620,450),179,246,4,false)
+		hq_structure(Vector2(840,380),85,105,1,false)
+	for i in range(2+tier):
+		draw_object(Vector2(145+i*110,489+i*13),"pallet",0,motion,1.65)
+	var parked := 0
+	for machine: Dictionary in game.catalog.fleet:
+		if game.level(machine.id) == 0:
+			continue
+		draw_object(Vector2(120+parked%4*210,568+floori(parked/4.0)*68),"vehicle",[machine.art,false],0,1.5)
+		parked += 1
+		if parked >= mini(2+tier,8):
+			break
+	if parked == 0:
+		draw_object(Vector2(150,555),"vehicle",["barrow",false],0,1.8)
+	for i in range(1+tier):
+		var phase := motion*0.4+i*1.7
+		draw_object(Vector2(240+i*105+sin(phase)*22,450+i*22),"crew",{"i":i,"role":"manager" if i==0 else "crew","walk":true},motion,1.55)
+	# Delivery van travels through the front apron, stopping at the compound.
+	if tier >= 1:
+		company_van(Vector2(655+sin(motion*0.30)*125,631))
+	if tier >= 2:
+		draw_style_box(pill(tint.darkened(0.35)),Rect2(232,688,536,39))
+		draw_string(ThemeDB.fallback_font,Vector2(240,716),game.state.company_name,HORIZONTAL_ALIGNMENT_CENTER,520,25,Color.WHITE)
 	draw_effects()
 
 func event_position() -> Vector2:

@@ -13,8 +13,9 @@ static func progress(game, units: float, pay_per_work: float, action_pay: float 
 		return {"work": 0.0, "stage": false, "house": false, "pay": 0.0}
 	var left := float(game.stage_data()[3]) - float(game.state.work)
 	var applied := minf(left, units)
-	var multiplier := pay_multiplier(game)
+	var multiplier: float = pay_multiplier(game) * (1.0 + game.level("completion_pay") * 0.03 + game.level("contracts_manager") * 0.03)
 	var pay := applied * pay_per_work + action_pay
+	game.company.track_work(game, game.stage_data(), applied)
 	game.state.work += applied
 	var finished := applied >= left
 	var house_finished: bool = finished and game.state.stage + 1 == game.site_data().stages.size()

@@ -65,6 +65,8 @@ var nav: Array[Button] = []
 var prices: Array[Dictionary] = []
 var milestone_labels: Array[Label] = []
 var bulk_buttons: Array[Button] = []
+var company_page := 0
+var stat_labels := {}
 var hq_buy: Button
 var hq_cost: Label
 var overlay: ColorRect
@@ -336,6 +338,7 @@ func rebuild() -> void:
 		child.queue_free()
 	prices.clear()
 	milestone_labels.clear()
+	stat_labels.clear()
 	bulk_buttons.clear()
 	view = null
 	title = null
@@ -436,7 +439,7 @@ func build_upgrades() -> void:
 	for group: Array in [["On this estate",["site"]],["Company investments",["company","crew"]],["Equipment",["machine"]]]:
 		list.add_child(label(group[0],32,GOLD,true))
 		for item: Dictionary in game.catalog.upgrades:
-			if item.scope in group[1] and item.id not in ["dig","crew"]:
+			if item.scope in group[1] and item.id not in ["dig","crew"] and not item.has("hq"):
 				add_upgrade(list,item,true)
 
 func add_bulk(parent: BoxContainer) -> void:
@@ -470,7 +473,7 @@ func meter_style(colour: Color) -> StyleBoxFlat:
 	return style
 
 func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false) -> void:
-	if game.state.site < item.get("site",0) and not show_locked:
+	if not game.company.available(game, item) and not show_locked:
 		return
 	var card := panel(list,CARD,24)
 	var row := box(false,14)
@@ -494,8 +497,10 @@ func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false
 	var names := box(true,1)
 	expand(names)
 	row.add_child(names)
-	var line := label(item.name,36,INK,true)
-	line.clip_text = true
+	var line := label(item.name,32 if tab == Tab.COMPANY else 36,INK,true)
+	line.clip_text = tab != Tab.COMPANY
+	if tab == Tab.COMPANY:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(line)
 	var details: Label
 	if tab == Tab.UPGRADES:
@@ -546,44 +551,109 @@ func section(parent: Node, heading: String, detail: String = "") -> void:
 		column.add_child(subtitle)
 
 func build_company() -> void:
-	section(content,"Headquarters","Permanent upgrades and company staff")
-	field_view(519,true)
-	var controls := box(false,9)
-	content.add_child(controls)
-	var name_label := label(Game.HQ_NAMES[game.state.hq].to_upper(),28,GOLD,true)
-	expand(name_label)
-	controls.add_child(name_label)
-	add_bulk(controls)
+	section(content,"Headquarters",game.state.company_name)
+	field_view(420,true)
+	var tabs := box(false,8)
+	content.add_child(tabs)
+	for index in range(5):
+		var control := action(["HQ","Upgrades","Staff","Stats","Goals"][index], func() -> void:
+			company_page = index
+			if index == 2:
+				bulk = 1
+			rebuild(), company_page == index)
+		expand(control)
+		tabs.add_child(control)
 	var list := scroll_list(content)
-	var hq_row := box(false,14)
-	panel(list).add_child(hq_row)
-	var details := box(true,0)
-	expand(details)
-	hq_row.add_child(details)
-	details.add_child(label("Develop your headquarters",33,INK,true))
-	hq_cost = label("+10% work output per headquarters level",24,MUTE)
-	details.add_child(hq_cost)
-	hq_buy = action("Upgrade",game.expand_hq,true)
-	hq_buy.custom_minimum_size.x = 246
-	hq_row.add_child(hq_buy)
-	if game.state.hq == 2:
-		var row := box(false,13)
-		panel(list).add_child(row)
-		var account := box(true,2)
-		expand(account)
-		row.add_child(account)
-		account.add_child(label("Accountant",33,INK,true))
-		account.add_child(label("Reinvest in permanent upgrades",25,MUTE))
-		row.add_child(action("Configure",accountant,true))
-	section(list,"Company milestones","Each completed milestone adds 1% work output from Patio onward")
-	for goal: Array in game.milestones.GOALS:
-		var entry := label("",28,INK,true)
-		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		panel(list,CARD,15).add_child(entry)
-		milestone_labels.append(entry)
-	for item: Dictionary in game.catalog.upgrades:
-		if item.scope in ["company","crew"]:
-			add_upgrade(list,item,true)
+	match company_page:
+		0:
+			var hq_row := box(false,14)
+			panel(list).add_child(hq_row)
+			var details := box(true,4)
+			expand(details)
+			hq_row.add_child(details)
+			var name_label := label(Game.HQ_NAMES[game.state.hq],36,GOLD,true)
+			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			details.add_child(name_label)
+			hq_cost = label("",26,MUTE)
+			hq_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			details.add_child(hq_cost)
+			hq_buy = action("Upgrade",game.expand_hq,true)
+			hq_buy.custom_minimum_size.x = 246
+			hq_row.add_child(hq_buy)
+			list.add_child(action("Customise company",customise_company,true))
+			for tier in range(Game.HQ_NAMES.size()):
+				var description: String = ["Basic workshop", "Larger compound", "Accountant and automation", "Recruiter and business investments", "Plant manager and fleet automation", "Operations manager and site automation"][tier]
+				var stage_label := label("%s  ·  %s\n%s" % [Game.HQ_NAMES[tier], "Current" if tier == game.state.hq else ("Built" if tier < game.state.hq else game.economy.pounds(Game.HQ_COSTS[tier-1])),description],27,GREEN if tier <= game.state.hq else MUTE,true)
+				stage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				panel(list,CARD).add_child(stage_label)
+		1:
+			var controls := box(false,8)
+			list.add_child(controls)
+			add_bulk(controls)
+			for group: String in game.company.GROUPS:
+				list.add_child(label(group,33,GOLD,true))
+				for id: String in game.company.GROUPS[group]:
+					for item: Dictionary in game.catalog.upgrades:
+						if item.id == id:
+							add_upgrade(list,item,true)
+		2:
+			list.add_child(action("Automatic purchasing settings",accountant,true))
+			for item: Dictionary in game.catalog.upgrades:
+				if item.get("office",false):
+					add_upgrade(list,item,true)
+		3:
+			if game.state.stats_partial:
+				var note := label("Older saves retain known totals; historic quantities and play time were not recorded.",25,MUTE)
+				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				list.add_child(note)
+			for key: String in ["lifetime_cash","contracts","lifetime_hires","fleet","excavated","drainage","total_work","play_seconds","offline_cash"]:
+				var line := box(false,12)
+				panel(list,CARD).add_child(line)
+				var caption := label({"lifetime_cash":"Lifetime earnings","contracts":"Contracts completed","lifetime_hires":"Employees hired (lifetime)","fleet":"Machines owned","excavated":"Soil excavated","drainage":"Drainage installed","total_work":"Construction work","play_seconds":"Active time played","offline_cash":"Offline earnings"}[key],28,MUTE,true)
+				caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				expand(caption)
+				line.add_child(caption)
+				var value := label("",30,GREEN,true)
+				line.add_child(value)
+				stat_labels[key] = value
+		4:
+			section(list,"Company milestones","Each completed milestone adds 1% work output from Patio onward")
+			for goal: Array in game.milestones.GOALS:
+				var entry := label("",28,INK,true)
+				entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				panel(list,CARD,15).add_child(entry)
+				milestone_labels.append(entry)
+
+func customise_company() -> void:
+	var sheet := modal("Company identity","Your name and colour appear on company property and machinery.")
+	var name_input := LineEdit.new()
+	name_input.text = game.state.company_name
+	name_input.max_length = 24
+	name_input.custom_minimum_size.y = 85
+	name_input.add_theme_font_size_override("font_size",34)
+	sheet.add_child(name_input)
+	var palette := box(false,10)
+	sheet.add_child(palette)
+	var chosen := [int(game.state.company_colour)]
+	var buttons: Array[Button] = []
+	for index in range(game.company.COLOURS.size()):
+		var pick := action("✓" if chosen[0] == index else "",func() -> void:
+			chosen[0] = index
+			for i in range(buttons.size()):
+				buttons[i].text = "✓" if i == index else "")
+		pick.add_theme_stylebox_override("normal",round_box(Color(game.company.COLOURS[index]),16))
+		pick.add_theme_stylebox_override("hover",round_box(Color(game.company.COLOURS[index]).lightened(0.12),16))
+		pick.tooltip_text = game.company.COLOUR_NAMES[index]
+		expand(pick)
+		palette.add_child(pick)
+		buttons.append(pick)
+	sheet.add_child(action("Save company identity",func() -> void:
+		game.state.company_name = game.company.clean_name(name_input.text)
+		game.state.company_colour = chosen[0]
+		save()
+		dismiss()
+		rebuild(),true))
+	sheet.add_child(action("Cancel",dismiss))
 
 func build_machinery() -> void:
 	section(content,"Company fleet","Owned machinery and upgrades travel to every job")
@@ -719,7 +789,7 @@ func next_button(parent: Node) -> void:
 func show_report() -> void:
 	if celebration>0 or not game.state.done:
 		return
-	var sheet := modal("Job signed off!",game.catalog.title(game.state.site))
+	var sheet := modal("Job signed off!",game.state.company_name + " · " + game.catalog.title(game.state.site))
 	var stats := game.state
 	var rows := [
 		["Houses signed off",str(game.contract.HOUSES)],
@@ -818,9 +888,12 @@ func update_display() -> void:
 		else:
 			p.name.text = "%s  ·  Lv %d" % [item.name,level]
 		var order := game.quote(item,bulk)
-		var locked: bool = game.state.site < item.get("site",0)
+		var locked: bool = not game.company.available(game, item)
 		p.button.disabled = locked or order.count == 0 or order.cost > game.state.balance or (item.scope == "site" and game.state.done)
-		if locked:
+		if locked and game.state.hq < item.get("hq",0):
+			p.button.text = ["Shed","Cabin","Office","Yard","Depot","Corporate HQ"][int(item.hq)]
+			p.button.add_theme_font_size_override("font_size",23)
+		elif locked:
 			p.button.text = "Contract %d  ·  %s" % [int(item.site)+1,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else "Contract %d" % (int(item.site)+1)
 		elif level >= int(item.max):
 			p.button.text = "Max level"
@@ -849,8 +922,20 @@ func update_display() -> void:
 		var can_upgrade: bool = game.state.hq < Game.HQ_COSTS.size()
 		hq_buy.text = game.economy.pounds(Game.HQ_COSTS[game.state.hq]) if can_upgrade else "Max level"
 		hq_buy.disabled = not can_upgrade or game.state.balance < Game.HQ_COSTS[game.state.hq]
-		if game.state.hq == 1:
-			hq_cost.text = "+10% output and unlocks an accountant"
+		var benefits := ["+10% output · Site cabin", "+10% output · Accountant", "+10% output · Recruiter", "+10% output · Plant manager", "+10% output · Operations manager"]
+		hq_cost.text = benefits[game.state.hq] if can_upgrade else "Highest headquarters level"
+	for key: String in stat_labels:
+		var value := ""
+		match key:
+			"lifetime_cash", "offline_cash": value = game.economy.pounds(game.state[key])
+			"contracts": value = str(game.state.site + int(game.state.done))
+			"fleet": value = str(game.company.fleet_units(game))
+			"excavated": value = "%.1f m³" % game.state.excavated
+			"drainage": value = "%.1f m" % game.state.drainage
+			"total_work": value = "%.0f units" % game.state.total_work
+			"play_seconds": value = "%dh %02dm" % [floori(game.state.play_seconds/3600),floori(fmod(game.state.play_seconds,3600)/60)]
+			_: value = str(int(game.state[key]))
+		stat_labels[key].text = value
 
 func feedback(kind: String,amount: float) -> void:
 	var sound := "stage" if kind == "house" else kind
@@ -961,7 +1046,11 @@ func add_slider(parent: VBoxContainer, title_text: String, initial: float, minim
 	parent.add_child(slider)
 
 func accountant() -> void:
-	var sheet := modal("Accountant","The accountant buys permanent upgrades using a portion of new earnings.")
+	var sheet := modal("Automatic purchasing","Only spend your chosen share of new earnings, while protecting your cash reserve.")
+	if game.state.hq < 2:
+		sheet.add_child(label("Unlocks with the small company office.",30,MUTE))
+		sheet.add_child(action("Done",dismiss,true))
+		return
 	var toggle := action("Automatic purchasing: " + ("On" if game.state.auto else "Off"),func() -> void:
 		game.state.auto = not game.state.auto
 		game.state.allowance = 0.0
@@ -972,7 +1061,29 @@ func accountant() -> void:
 		game.state.spend = int(value)
 		game.state.allowance = 0.0
 		save())
-	sheet.add_child(action("Done",dismiss))
+	sheet.add_child(label("Minimum cash reserve (£)",29,INK,true))
+	var reserve := SpinBox.new()
+	reserve.max_value = 1e18
+	reserve.step = 1
+	reserve.value = game.state.reserve
+	reserve.custom_minimum_size.y = 70
+	reserve.get_line_edit().add_theme_font_size_override("font_size",32)
+	reserve.value_changed.connect(func(value: float) -> void:
+		game.state.reserve = value
+		save())
+	sheet.add_child(reserve)
+	for scope: String in game.company.AUTO_KEYS:
+		var allowed := game.company.automation_available(game,scope)
+		var option := CheckButton.new()
+		option.text = {"company":"Permanent upgrades","crew":"Recruit workers","machine":"Machinery upgrades","site":"Temporary site upgrades"}[scope] + ("" if allowed else " (locked)")
+		option.add_theme_font_size_override("font_size",28)
+		option.button_pressed = game.state.auto_scopes[scope]
+		option.disabled = not allowed
+		option.toggled.connect(func(enabled: bool) -> void:
+			game.state.auto_scopes[scope] = enabled
+			save())
+		sheet.add_child(option)
+	sheet.add_child(action("Done",dismiss,true))
 
 func open_settings() -> void:
 	var sheet := modal("Settings")

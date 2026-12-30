@@ -21,9 +21,17 @@ On other platforms, install [Godot 4.3 stable and matching export templates](htt
 - Open the Bramble Lane, Rowan Close, Foxglove Road, Hawthorn Mews and Larch Avenue briefs in Contracts to plan each garden, driveway, drain, patio and extension. Follow the orange pipes as they go in, then look for covered chambers after restoration. On patio jobs, edging, aggregate and slabs appear in sections. On extension jobs, the footings, blockwork and floor slab come first, followed by walls and roofing. Each signed-off house earns a small cash bonus and leaves a milestone in the briefs.
 - Complete Garden Clearance, Driveway, Garden Drainage, Patio and House Extension. Each estate has six houses. Finish that contract’s full stage list at each house in order, then confirm the next contract to move the company. The Contracts screen shows the 25 future jobs across all six chapters.
 - Buy and upgrade machinery from the company fleet. Qualified employees are assigned automatically when available. The Company menu tracks milestones, each worth 1% additional work output from Patio onward.
-- Remodel the garden shed into a site cabin and then a small office. Configure the accountant at the office to spend a selected share of new earnings on the cheapest available permanent purchase.
+- Develop six headquarters tiers from the garden shed through the site cabin, office, construction yard, machinery depot and corporate HQ. Company has separate HQ, Upgrades, Staff, Stats and Goals screens. Name your business and select a company colour for signage, plant markings and company vehicles.
+- Hire and upgrade office staff. The accountant comes with the small office; recruitment, plant and site automation expand with later HQ tiers. Automatic purchasing spends only the selected share of new earnings and never crosses the configured cash reserve. Choose purchase categories or switch it off entirely. Automation runs only while the game is open.
+- Permanent investments are grouped into Workforce, Machinery, Finance, Automation and Offline progression. New investments have headquarters prerequisites; all original prices and per-tap/hold earnings remain unchanged.
 - Workers accrue offline progress at reduced efficiency, up to eight hours by default. Night shift upgrades raise the limit to 24 hours. Offline work ends at contract sign-off.
 - Find Alfie, fix a broken digger or rally the crew at tea break. Settings include music and effects levels, reduced motion, tutorial restart and confirmed save reset. The clearly marked simulated ad buttons let you test rewards.
+
+## Company upgrade and save details
+
+The five headquarters expansion prices are £950, £6,800, £55,000, £240,000 and £1,200,000. Each tier adds 10% work output. Staff and upgrade costs and caps are configurable in data/upgrades.json; the final three tiers are intentionally long-term goals. Office staff bonuses are modest and additive. Goals award the existing 1% work bonus from Patio onward. Fleet units count each purchased machine level, consistent with the production model.
+
+Save schema 5 adds lifetime earnings (all credited payments), hire count, physical quantities, work units, active play time, offline earnings, identity and automation controls. Versions 1–4 are migrated without resetting balances or progression. Unknown historical statistics are explicitly marked partial; known lifetime contract revenue and current hires are retained. Offline earnings include offline stage and contract bonuses; paid reward claims remain separate.
 
 ## Progress and sign-off
 
@@ -44,7 +52,7 @@ mkdir -p build/web
 python3 -m http.server 4173 --directory build/web
 ```
 
-Open `http://localhost:4173/` using an up-to-date WebGL 2 browser. The headless suite covers the campaign, economy, accountant, events, saves, offline settlement and the main scene's input path. Serve the export over HTTP so the browser can load the game files. Single-threaded web export supports static hosting without cross-origin isolation headers.
+Open `http://localhost:4173/` using an up-to-date WebGL 2 browser. The headless suite covers the campaign, economy, accountant, events, saves, offline settlement, all headquarters tiers, office purchases, cash reserve, company settings and statistics, and the main scene's input path. Serve the export over HTTP so the browser can load the game files. Single-threaded web export supports static hosting without cross-origin isolation headers.
 
 ## GitHub Pages
 

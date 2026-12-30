@@ -30,6 +30,7 @@ func run() -> void:
 	test_patios()
 	test_extension_properties()
 	test_shop()
+	test_company()
 	test_offline()
 	test_events()
 	test_pacing()
@@ -327,7 +328,7 @@ func test_shop() -> void:
 	check(not game.buy(item("mini"),1),"Plant cannot be bought early")
 	game.state.balance = 7820.0
 	check(game.expand_hq() and game.expand_hq() and game.state.hq == 2,"Shed upgrades to cabin and small office")
-	check(not game.expand_hq() and game.state.balance == 70.0,"HQ caps at three models")
+	check(not game.expand_hq() and game.state.balance == 70.0,"The next headquarters requires more investment")
 	game.state.auto = true
 	game.credit(100.0)
 	var old_balance := float(game.state.balance)
@@ -340,6 +341,51 @@ func test_shop() -> void:
 	game.credit(200.0)
 	game.reinvest()
 	check(game.level("crew") == 1,"Disabling the accountant stops purchases")
+
+func test_company() -> void:
+	var game := Game.new()
+	game.state.balance = 3000000.0
+	check(not game.buy(item("plant_manager"),1), "Office staff require their HQ tier")
+	for tier in range(1,6):
+		check(game.expand_hq() and game.state.hq == tier, "Unlock headquarters tier %d" % tier)
+	check(not game.expand_hq(), "Six headquarters levels cap correctly")
+	for id in ["recruiter","contracts_manager","plant_manager","operations_manager","auto_recruit","auto_plant","auto_site","account_efficiency"]:
+		check(game.buy(item(id),1), "Purchase company investment " + id)
+	game.state.auto = true
+	game.state.reserve = game.state.balance + 1000
+	game.state.allowance = game.state.balance
+	var before := float(game.state.balance)
+	game.reinvest()
+	check(game.state.balance == before, "Automation respects cash reserve")
+	game.state.reserve = 10.0
+	game.state.auto_scopes = {"company":false,"crew":false,"machine":false,"site":true}
+	game.state.allowance = 1000
+	game.reinvest()
+	check(game.level("dig") > 0 and game.level("crew") == 0 and game.state.balance >= 10 and game.state.allowance >= 0, "Site automation respects category and budget")
+	game.state.auto = false
+	game.state.company_name = "North East Civils"
+	game.state.company_colour = 2
+	game.state.site = 2
+	game.state.stage = 0
+	game.state.work = 0.0
+	var required := float(game.stage_data()[3])
+	game.advance(required*0.5,false,1.0)
+	check(is_equal_approx(game.state.excavated,float(game.stage_data()[6])*0.5) and game.state.total_work > 0, "Track actual construction quantities")
+	game.state.stage = 1
+	game.state.work = 0.0
+	game.advance(float(game.stage_data()[3])*0.25,false,1.0)
+	check(game.state.drainage > 0 and game.state.lifetime_cash > 0, "Track drainage and income")
+	game.tick(2)
+	check(game.state.play_seconds >= 2, "Track active play time")
+	game.state.levels.crew = 8
+	var now := 1800000000
+	game.state.stamp = now
+	var settlement := game.offline.settle(game,now+60)
+	check(not settlement.is_empty() and is_equal_approx(game.state.offline_cash,settlement.cash), "Offline cash is tracked once")
+	check(game.save_store.write(game.state,now+60,TEST_SAVE) == OK, "Save six-tier company")
+	var loaded := game.save_store.load_state(game.catalog,TEST_SAVE)
+	check(loaded.hq == 5 and loaded.company_name == "North East Civils" and loaded.company_colour == 2 and loaded.reserve == 10 and loaded.levels.plant_manager == 1 and is_equal_approx(loaded.total_work,game.state.total_work), "New company fields and statistics survive loading")
+	check(loaded.auto_scopes.site and not loaded.auto_scopes.crew, "Automation choices persist")
 
 func test_offline() -> void:
 	var game := Game.new()
@@ -504,6 +550,20 @@ func test_scene_input() -> void:
 	scene.update_display()
 	check(scene.property_statuses[3].size() == 6 and scene.property_statuses[3][0].text == "SIGNED OFF" and
 		scene.property_statuses[3][1].text.begins_with("ON SITE"),"Patio briefs keep the signed-off and active properties visible")
+	scene.switch_tab(scene.Tab.COMPANY)
+	await process_frame
+	check(scene.hq_buy != null and scene.view.headquarters,"Company HQ is visible")
+	for tier in range(6):
+		scene.game.state.hq = tier
+		scene.rebuild()
+		await process_frame
+		check(scene.view.headquarters and scene.hq_buy.text != "", "HQ tier %d has a working screen" % tier)
+	for page in range(1,5):
+		scene.company_page = page
+		scene.rebuild()
+		await process_frame
+		check(scene.view.headquarters,"Company subpage %d works" % page)
+	check(scene.milestone_labels.size() == scene.game.milestones.GOALS.size(),"All milestone cards rendered")
 	viewport.free()
 
 func test_pacing() -> void:
