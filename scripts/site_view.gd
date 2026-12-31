@@ -1,6 +1,7 @@
 extends "res://scripts/site_art.gd"
 
 signal worked(held: bool)
+signal camera_changed
 
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
 const EVENT_RADIUS := 80.0
@@ -17,6 +18,11 @@ var fleet_preview := ""
 var scene_frame := StyleBoxFlat.new()
 var plot: Control
 var closeup := false
+# A negative selection follows the working crew. Inspection never changes the save.
+var selected_house := -1
+var zoom_progress := 1.0
+const ZOOM_DURATION := 0.24
+const MARKER_OFFSET := Vector2(-8,137)
 var estate_cache: SubViewport
 var estate_layer: TextureRect
 var active_lot: Control
@@ -91,19 +97,31 @@ func _ready() -> void:
 	mouse_exited.connect(cancel_hold)
 	visibility_changed.connect(cancel_hold)
 
-func set_closeup(enabled: bool) -> void:
+func viewed_house() -> int:
+	return selected_house if closeup and selected_house >= 0 else int(game.state.house)
+
+func inspecting() -> bool:
+	return closeup and (game.state.done or viewed_house() != game.state.house)
+
+func set_closeup(enabled: bool, index: int = -1, animate: bool = false) -> void:
+	if headquarters or index >= game.contract.HOUSES:
+		return
+	zoom_progress = 0.0 if enabled and not closeup and animate and not game.state.reduced_motion else 1.0
 	closeup = enabled
+	selected_house = index if enabled else -1
+	impact = 0.0
 	cancel_hold()
 	effects.clear()
 	refresh_lots(true)
-	position_plot()
+	player = plot.target
 	queue_redraw()
+	camera_changed.emit()
 
 func refresh_lots(force: bool = false) -> void:
 	var changed: bool = active_house != game.state.house
 	plot = detail if closeup else active_lot
 	if changed or force:
-		estate_layer.visible = not closeup
+		estate_layer.visible = not closeup or zoom_progress < 1.0
 		active_lot.visible = not closeup and not game.state.done
 		detail.visible = closeup
 		if not closeup:
@@ -112,7 +130,7 @@ func refresh_lots(force: bool = false) -> void:
 				if lot.visible:
 					lot.update_plot(game)
 			estate_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
-		plot.house_index = game.state.house
+		plot.house_index = viewed_house()
 		plot.queue_redraw()
 		position_plot()
 	plot.update_plot(game)
@@ -134,11 +152,31 @@ func lot_layout(index: int) -> Vector2:
 func lot_origin(index: int) -> Vector2:
 	return estate_origin() + lot_layout(index) * estate_scale()
 
+func lot_at(point: Vector2) -> int:
+	if closeup or estate_scale() <= 0.0:
+		return -1
+	var local := (point - estate_origin()) / estate_scale()
+	var centres := Estate.PARK_LOTS if commercial else Estate.LOTS
+	for index in range(centres.size()):
+		var relative: Vector2 = local - centres[index]
+		# Cover the whole roof, walls and front door, with extra room for a finger.
+		# The road between the two rows remains free for tap and hold work.
+		if not commercial and Rect2(-133,-216,266,252).has_point(relative):
+			return index
+		if commercial and Rect2(-145,-90,290,185).has_point(relative):
+			return index
+		if Rect2(-107,-51,214,102).has_point(relative - MARKER_OFFSET):
+			return index
+	return -1
+
 func position_plot() -> void:
 	if plot == null:
 		return
-	estate_layer.position = estate_origin() - MAP_MARGIN * estate_scale()
-	estate_layer.size = (Estate.SIZE + MAP_MARGIN * 2.0) * estate_scale()
+	if estate_layer.visible:
+		# Keep the street aligned with the chosen roof throughout the camera move.
+		var street_scale := art_scale() / Estate.LOT_SCALE
+		estate_layer.position = art_offset() - (lot_layout(viewed_house()) + MAP_MARGIN) * street_scale
+		estate_layer.size = (Estate.SIZE + MAP_MARGIN * 2.0) * street_scale
 	plot.position = art_offset()
 	plot.scale = Vector2.ONE * art_scale()
 
@@ -146,7 +184,10 @@ func cancel_hold() -> void:
 	pointer = -2
 
 func _gui_input(event: InputEvent) -> void:
-	if headquarters or game.state.done:
+	if headquarters:
+		return
+	if event is InputEventMouseMotion:
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if lot_at(event.position) >= 0 else Control.CURSOR_ARROW
 		return
 	var down := false
 	var id := -1
@@ -162,10 +203,14 @@ func _gui_input(event: InputEvent) -> void:
 	if down and pointer == -2:
 		if art_scale() <= 0.0:
 			return
-		last_point = (event.position - art_offset()) / art_scale()
-		if not game.event_state.id.is_empty() and event.position.distance_to(event_centre()) <= EVENT_RADIUS:
+		var index := lot_at(event.position)
+		if not inspecting() and not game.event_state.id.is_empty() and event.position.distance_to(event_centre()) <= EVENT_RADIUS:
 			game.event_state.tap(game)
-		else:
+		elif index >= 0:
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+			set_closeup(true,index,true)
+		elif not game.state.done and not inspecting():
+			last_point = (event.position - art_offset()) / art_scale()
 			pointer = id
 			repeat = game.catalog.balance.hold_interval
 			worked.emit(false)
@@ -182,6 +227,11 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	if not headquarters:
+		if zoom_progress < 1.0:
+			zoom_progress = minf(1.0,zoom_progress + delta / ZOOM_DURATION)
+			estate_layer.visible = zoom_progress < 1.0
+			position_plot()
+			queue_redraw()
 		refresh_lots()
 		player = plot.target if game.state.reduced_motion else player.move_toward(plot.target,delta*140)
 	var was_shaking := impact > 0.0
@@ -189,7 +239,7 @@ func _process(delta: float) -> void:
 	if not headquarters and closeup and was_shaking:
 		position_plot()
 	if pointer != -2:
-		if game.state.done or headquarters:
+		if game.state.done or headquarters or inspecting():
 			cancel_hold()
 		else:
 			repeat -= delta
@@ -207,6 +257,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func feedback(kind: String, amount: float) -> void:
+	if inspecting():
+		return
 	if kind=="work" and not game.state.reduced_motion:
 		impact = 1.0
 	if effects.size() >= 12:
@@ -217,14 +269,20 @@ func feedback(kind: String, amount: float) -> void:
 func art_scale() -> float:
 	if not headquarters and not closeup:
 		return estate_scale() * Estate.LOT_SCALE
-	return minf(size.x / 1000.0, size.y / (740.0 if headquarters else 850.0))
+	var final_scale := minf(size.x / 1000.0, size.y / (740.0 if headquarters else 850.0))
+	return lerpf(estate_scale() * Estate.LOT_SCALE,final_scale,zoom_weight()) if closeup else final_scale
+
+func zoom_weight() -> float:
+	return 1.0 - pow(1.0 - zoom_progress,3.0)
 
 func art_offset() -> Vector2:
 	if headquarters:
 		return (size - Vector2(1000,740)*art_scale())*0.5
 	if not closeup:
 		return lot_origin(game.state.house)
-	return (size - Vector2(1000,850)*art_scale())*0.5 + Vector2(0,95*art_scale()+impact*4*sin(time*70))
+	var final_scale := minf(size.x / 1000.0,size.y / 850.0)
+	var target := (size - Vector2(1000,850)*final_scale)*0.5 + Vector2(0,95*final_scale+impact*4*sin(time*70))
+	return lot_origin(viewed_house()).lerp(target,zoom_weight())
 
 func _draw() -> void:
 	if not fleet_preview.is_empty():
@@ -239,15 +297,15 @@ func _draw() -> void:
 	if headquarters:
 		draw_hq()
 	else:
-		if not game.state.done or closeup:
+		if not game.state.done and not inspecting():
 			draw_scene()
-		else:
+		elif not closeup:
 			draw_effects()
 		if not closeup:
 			draw_lot_markers()
 	if headquarters or closeup:
 		butterflies()
-	if not headquarters and not game.event_state.id.is_empty():
+	if not headquarters and not inspecting() and not game.event_state.id.is_empty():
 		draw_event(0.0 if game.state.reduced_motion else time)
 	draw_set_transform(Vector2.ZERO)
 	draw_style_box(scene_frame,Rect2(Vector2.ZERO,size))
@@ -364,7 +422,7 @@ func draw_lot_markers() -> void:
 	draw_set_transform(estate_origin(),0,Vector2.ONE*estate_scale())
 	for index in range(Estate.LOTS.size()):
 		var centre: Vector2 = (Estate.PARK_LOTS if commercial else Estate.LOTS)[index]
-		var p := centre + Vector2(-8,137)
+		var p := centre + MARKER_OFFSET
 		var complete: bool = game.state.done or index < game.state.house
 		var active: bool = not game.state.done and index == game.state.house
 		var fill := Color("#18382cf0")

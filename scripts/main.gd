@@ -48,6 +48,8 @@ var root: VBoxContainer
 var content: VBoxContainer
 var tab := Tab.SITE
 var closeup := false
+var selected_house := -1
+var follow_job: Button
 var bulk := 1
 var balance: Label
 var rate: Label
@@ -444,10 +446,8 @@ func build_site() -> void:
 	expand(title)
 	heading.add_child(title)
 	var camera := action("Estate" if closeup else "Close-up", func() -> void:
-		closeup = not closeup
-		view.set_closeup(closeup))
+		view.set_closeup(not view.closeup,-1,true))
 	camera.custom_minimum_size = Vector2(185,84)
-	camera.pressed.connect(func() -> void: camera.text = "Estate" if closeup else "Close-up")
 	heading.add_child(camera)
 	stage = label("",29,MUTE)
 	stage.clip_text = true
@@ -462,7 +462,12 @@ func build_site() -> void:
 	job.add_child(meter)
 	field_view(650)
 	expand(view,true)
-	view.set_closeup(closeup)
+	view.set_closeup(closeup,selected_house)
+	view.camera_changed.connect(func() -> void:
+		closeup = view.closeup
+		selected_house = view.selected_house
+		camera.text = "Estate" if closeup else "Close-up"
+		update_display())
 	var prompt := PanelContainer.new()
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prompt.add_theme_stylebox_override("panel",round_box(Color("#112740e8"),22,Color("#577b9b")))
@@ -482,6 +487,9 @@ func build_site() -> void:
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	expand(hint)
 	guidance.add_child(hint)
+	follow_job = action("Active job",func() -> void: view.set_closeup(true),true)
+	follow_job.hide()
+	guidance.add_child(follow_job)
 	if game.state.done:
 		next_button(content)
 
@@ -896,6 +904,8 @@ func confirm_next() -> void:
 	sheet.add_child(action("Start contract",func() -> void:
 		dismiss()
 		if game.start_next():
+			closeup = false
+			selected_house = -1
 			tab = Tab.SITE
 			rebuild(),true))
 	sheet.add_child(action("Keep looking",dismiss))
@@ -924,19 +934,34 @@ func update_display() -> void:
 				status.text = "%s  ·  %s sign-off" % [phase,game.economy.pounds(property.signoff)]
 			status.add_theme_color_override("font_color",GREEN if signed_off else GOLD)
 	if is_instance_valid(stage):
-		var property := game.catalog.property_at(game.state.site,game.state.house)
-		title.text = property.name if not property.is_empty() and not game.state.done else game.catalog.title(game.state.site)
-		var fraction := float(game.state.work) / float(game.stage_data()[3])
+		var index: int = view.viewed_house()
+		var preview: bool = view.inspecting()
+		var signed_off: bool = game.state.done or index < game.state.house
+		var property := game.catalog.property_at(game.state.site,index)
 		var unit := game.catalog.work_unit(game.state.site)
-		stage.text = "All six %ss signed off" % unit if game.state.done else "%s %d/%d   •   %s   %d%%" % [unit.capitalize(),game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
-		if fraction < target_progress or game.state.reduced_motion:
+		title.text = property.name if not property.is_empty() and (preview or not game.state.done) else game.catalog.title(game.state.site)
+		var fraction := float(game.state.work) / float(game.stage_data()[3])
+		follow_job.visible = preview and not game.state.done
+		practice_stage.disabled = game.state.done or preview
+		if preview:
+			fraction = 1.0 if signed_off else 0.0
+			stage.text = "%s %d/%d   •   %s" % [unit.capitalize(),index+1,game.contract.HOUSES,"Signed off" if signed_off else "Upcoming"]
+		else:
+			stage.text = "All six %ss signed off" % unit if game.state.done else "%s %d/%d   •   %s   %d%%" % [unit.capitalize(),game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
+		if preview or fraction < target_progress or game.state.reduced_motion:
 			meter.value = fraction
 		target_progress = fraction
 		var event = game.event_state
-		if not event.id.is_empty():
+		if preview:
+			hint.text = "Tap Estate to see all six %ss." % unit if game.state.done else "Viewing only  •  Work continues at %s %d" % [unit,game.state.house+1]
+		elif not event.id.is_empty():
 			hint.text = "%s  •  %s  %ds" % [event.definition.label,event.definition.hint,ceili(event.timer)]
 		elif game.state.tutorial < TUTORIAL.size() and not game.state.done:
 			var instruction: String = TUTORIAL[game.state.tutorial]
+			if not closeup and game.state.tutorial == 0:
+				instruction = "Tap a house to zoom in. Tap the road to earn £1."
+			elif not closeup and game.state.tutorial == 1:
+				instruction = "Hold the road to work. Tap a house to zoom in."
 			if game.state.tutorial == 2 and game.level("dig") > 0:
 				game.state.tutorial = 3
 			elif game.state.tutorial == 3 and game.level("crew") > 0:
@@ -1207,6 +1232,7 @@ func confirm_reset() -> void:
 		game.state = clean
 		company_page = 0
 		closeup = false
+		selected_house = -1
 		briefs_open.clear()
 		celebration = 0.0
 		game.event_state = Game.Events.new()
@@ -1230,6 +1256,7 @@ func reset_view() -> void:
 	pending_offline.clear()
 	toast.hide()
 	closeup = false
+	selected_house = -1
 	tab = Tab.SITE
 	bulk = 1
 	company_page = 0
@@ -1259,7 +1286,7 @@ func start_practice(site: int) -> void:
 	reset_view()
 
 func finish_practice_stage() -> void:
-	if live_game == null or game.state.done or tab != Tab.SITE:
+	if live_game == null or game.state.done or tab != Tab.SITE or view.inspecting():
 		return
 	game.advance(float(game.stage_data()[3]),true,0.0)
 
