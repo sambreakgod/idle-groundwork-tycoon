@@ -119,7 +119,9 @@ async function checkDrainageInstallation(page, seedPage) {
       await savedGame(page, { site: 2, house, stage, work: 0.9999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
       await loadGame(page);
       await waitForSave(page, save => save.site === 2 && save.house === house && save.stage === stage);
-      await page.touchscreen.tap(341, 70); // Close-up
+      // Enter the live plot through the roof on both sides of the road.
+      // The pixel assertions below depend on reaching the right close-up.
+      await page.touchscreen.tap(...(house === 0 ? [88,220] : [288,277]));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       // Isolate the last connection where the new pipe or chamber appears.
       const region = house === 0 ? [191, 500, 28, 29] : [177, 522, 28, 30];
@@ -233,6 +235,17 @@ async function checkPreviousEstates(page, context, engine, seedPage) {
     return lawn > 3000 && brick > 300 && allHousesVisible;
   }, image);
   assert.ok(siteIsVisible, 'The lawn and all six estate houses should render');
+  // The green Active job button is exclusive to viewing an inactive property.
+  // Enter via house 4, leave via Estate, then work on the road. The first
+  // checkpoint must still be £1, with no tap credited to either camera action.
+  await page.touchscreen.tap(288, 431);
+  let returnButton = 0;
+  for (let frame = 0; frame < 12 && returnButton < 100; frame++) {
+    returnButton = await countWorksiteColour(page, [113,228,157], [250,695,135,90]);
+  }
+  assert.ok(returnButton >= 100, 'Inactive house close-up should offer Active job');
+  await page.touchscreen.tap(341, 70);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.touchscreen.tap(180, 305);
   await waitForSave(page, save => save.tutorial === 1 && save.balance === 1 && Math.abs(save.work - 0.11) < 1e-8);
   await page.touchscreen.tap(180, 305);
