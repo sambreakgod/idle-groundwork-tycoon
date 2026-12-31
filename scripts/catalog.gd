@@ -11,7 +11,7 @@ static func load_contracts() -> Dictionary:
 		for stage_index in range(stages.size()):
 			stages[stage_index][3] *= scales[mini(stage_index, scales.size() - 1)]
 		for property: Dictionary in data.playable[index].get("properties", []):
-			for source in ["manual","crew","barrow","dumper","compactor","excavation","handler","saw","mixer"]:
+			for source in ["manual","crew","barrow","dumper","compactor","excavation","handler","saw","mixer","roller"]:
 				var key: String = source+"_stages"
 				if property.has(key):
 					property[key] = property[key].map(func(stage: float) -> int: return int(stage))
@@ -68,3 +68,7 @@ static func property_at(site: int, house: int) -> Dictionary:
 
 static func stages_at(site: int, house: int) -> Array:
 	return property_at(site, house).get("stages", contracts.playable[site].stages)
+
+
+static func work_unit(site: int) -> String:
+	return contracts.playable[site].get("work_unit","house")

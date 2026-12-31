@@ -3,6 +3,7 @@ extends "res://scripts/site_art.gd"
 signal worked(held: bool)
 
 const MARKS := [Vector2(311, 525), Vector2(732, 450), Vector2(242, 412)]
+const EVENT_RADIUS := 80.0
 const Estate = preload("res://scripts/estate.gd")
 const MAP_MARGIN := Vector2(32, 200)
 const ESTATE_MEADOW = preload("res://assets/estate-meadow.webp")
@@ -22,6 +23,7 @@ var active_lot: Control
 var lots: Array[Control] = []
 var detail: Control
 var active_house := -1
+var commercial := false
 
 var game
 var headquarters := false
@@ -42,6 +44,7 @@ func _ready() -> void:
 	scene_frame.set_border_width_all(5)
 	scene_frame.draw_center = false
 	if not headquarters:
+		commercial = game.catalog.work_unit(game.state.site) == "zone"
 		var grass := TextureRect.new()
 		grass.texture = ESTATE_MEADOW
 		grass.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -60,6 +63,9 @@ func _ready() -> void:
 		add_child(estate_cache)
 		var street := Estate.new()
 		street.position = MAP_MARGIN
+		street.commercial = commercial
+		if commercial:
+			street.parking_zones = game.site_data().properties
 		estate_cache.add_child(street)
 		estate_layer = TextureRect.new()
 		estate_layer.texture = estate_cache.get_texture()
@@ -122,7 +128,7 @@ func estate_origin() -> Vector2:
 	return (size - Estate.SIZE * estate_scale()) * 0.5
 
 func lot_layout(index: int) -> Vector2:
-	var centre: Vector2 = Estate.LOTS[index]
+	var centre: Vector2 = (Estate.PARK_LOTS if commercial else Estate.LOTS)[index]
 	return centre - Vector2(500,410) * Estate.LOT_SCALE
 
 func lot_origin(index: int) -> Vector2:
@@ -157,7 +163,7 @@ func _gui_input(event: InputEvent) -> void:
 		if art_scale() <= 0.0:
 			return
 		last_point = (event.position - art_offset()) / art_scale()
-		if not game.event_state.id.is_empty() and last_point.distance_to(event_position()) < (45 if closeup else 68):
+		if not game.event_state.id.is_empty() and event.position.distance_to(event_centre()) <= EVENT_RADIUS:
 			game.event_state.tap(game)
 		else:
 			pointer = id
@@ -241,6 +247,8 @@ func _draw() -> void:
 			draw_lot_markers()
 	if headquarters or closeup:
 		butterflies()
+	if not headquarters and not game.event_state.id.is_empty():
+		draw_event(0.0 if game.state.reduced_motion else time)
 	draw_set_transform(Vector2.ZERO)
 	draw_style_box(scene_frame,Rect2(Vector2.ZERO,size))
 
@@ -267,9 +275,9 @@ func draw_scene() -> void:
 	var objects: Array = []
 	var piles := 0
 	match stage[2]:
-		"pit","trench","formation","footings": piles = ceili(fraction*4)
+		"pit","trench","formation","footings","park_dug": piles = ceili(fraction*4)
 		"pipe","chambers": piles = 4
-		"graded","gravel","patio_type1","extension_fill": piles = ceili((1.0-fraction)*4)
+		"graded","gravel","patio_type1","extension_fill","park_aggregate": piles = ceili((1.0-fraction)*4)
 	for i in range(piles):
 		objects.append([Vector2(755+i*42,423+i*22),"soil",0])
 	objects.append([Vector2(886,345),"cabin",1])
@@ -292,12 +300,12 @@ func draw_scene() -> void:
 	for i in range(roles.size()):
 		var t := fposmod(motion*0.155+i*0.37,1.0)
 		var dest := iso(1+(i*3)%7,4+i%4)
-		if game.state.site == 2:
+		if game.state.site == 2 or commercial:
 			var work_index := mini(plot.completed+i,plot.cells.size()-1)
 			var cell: Vector2i = plot.cells[work_index]
 			dest = iso(cell.x,cell.y)+Vector2(38,29)
 		var materials := iso(7.7,2.8)
-		if game.state.site != 2 and activity in ["brick","drain","pave","concrete","setout","finish"]:
+		if game.state.site != 2 and not commercial and activity in ["brick","drain","pave","concrete","setout","finish"]:
 			dest = plot.target + Vector2(46+i%3*38,-21-i/3*35)
 		if activity == "brick" and roles[i] == "labourer":
 			materials = iso(8.1,3.4)
@@ -328,6 +336,10 @@ func draw_scene() -> void:
 				lane = minf(lane,3.5+floorf(fraction*5))
 			compact_pos = iso(4.0-3.2*cos(motion*PI/5.0),lane)
 		objects.append([compact_pos,"vehicle",["compactor",compacting]])
+	if game.level("roller") > 0:
+		var rolling := activity in ["compact","surfacing"]
+		var pos: Vector2 = plot.target+Vector2(58+sin(motion*1.7)*36,24) if rolling else Vector2(826,444)
+		objects.append([pos,"vehicle",["roller",rolling]])
 	if game.level("handler")>0:
 		objects.append([iso(3.3,3.4)+Vector2(cos(motion)*24,0),"vehicle",["handler",true]])
 	if game.level("mixer") > 0:
@@ -346,14 +358,12 @@ func draw_scene() -> void:
 	objects.sort_custom(func(a: Array, b: Array) -> bool: return a[0].y < b[0].y)
 	for item: Array in objects:
 		draw_object(item[0], item[1], item[2], motion)
-	if not game.event_state.id.is_empty():
-		draw_event(motion)
 	draw_effects()
 
 func draw_lot_markers() -> void:
 	draw_set_transform(estate_origin(),0,Vector2.ONE*estate_scale())
 	for index in range(Estate.LOTS.size()):
-		var centre: Vector2 = Estate.LOTS[index]
+		var centre: Vector2 = (Estate.PARK_LOTS if commercial else Estate.LOTS)[index]
 		var p := centre + Vector2(-8,137)
 		var complete: bool = game.state.done or index < game.state.house
 		var active: bool = not game.state.done and index == game.state.house
@@ -362,7 +372,7 @@ func draw_lot_markers() -> void:
 			fill = Color("#217053")
 		elif active:
 			fill = GOLD
-		var text := "HOUSE %d" % (index+1)
+		var text := "%s %d" % ["ZONE" if commercial else "HOUSE",index+1]
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,27).x
 		var tick_space := 28.0 if complete else 0.0
@@ -387,13 +397,18 @@ func draw_object(p: Vector2, kind: String, detail: Variant, motion: float, zoom 
 		var build := Vector2(1.32,1.27) if detail.role=="player" else Vector2(1.03+0.14*(detail.i%3),1.02+0.1*(detail.i%2))
 		draw_set_transform(art_offset()+p*art_scale(),0,build*art_scale()*zoom)
 	match kind:
-		"cabin": building(int(detail))
+		"cabin":
+			building(int(detail))
+			brand(Vector2(0,-32),112,12)
 		"tree": tree(motion)
 		"cone": cone()
 		"pallet": pallet()
 		"soil": soil()
 		"crew": worker(motion, detail)
-		"vehicle": draw_vehicle(detail[0],motion if detail[1] else 0.0,detail[1])
+		"vehicle":
+			draw_vehicle(detail[0],motion if detail[1] else 0.0,detail[1])
+			if detail[0] != "barrow":
+				brand(Vector2(0,-18),64,9)
 		"pour": concrete_delivery(detail)
 	draw_set_transform(art_offset(), 0, Vector2.ONE * art_scale())
 
@@ -469,7 +484,7 @@ func worker(motion: float, info: Dictionary) -> void:
 	var role: String = info.role
 	var phase := motion * 6.0 + int(info.i) * 2.34
 	var bob := sin(phase) * 1.5
-	var resting: bool = role=="manager" or (game.event_state.id=="tea" and role!="player") or game.state.done
+	var resting: bool = role=="manager" or (not headquarters and ((game.event_state.id=="tea" and role!="player") or game.state.done))
 	var walking: bool = info.get("walk",false) and not resting
 	var stride := sin(phase) * 8 if walking else 0.0
 	if role=="player":
@@ -618,18 +633,113 @@ func compactor(motion: float, running: bool) -> void:
 	line(Vector2(7,-15),Vector2(28,-46),INK,4)
 	line(Vector2(24,-48),Vector2(36,-43),STEEL,4)
 
+func company_tint() -> Color:
+	return Color(game.company.COLOURS[clampi(game.state.company_colour,0,game.company.COLOURS.size()-1)])
+
+func brand(p: Vector2, width: float, font_size: int) -> void:
+	if game == null:
+		return
+	var tint := company_tint()
+	var name: String = game.state.company_name
+	var font := ThemeDB.fallback_font
+	var text_width := font.get_string_size(name,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	var fit := mini(font_size, maxi(5, floori(font_size * (width-8) / maxf(1,text_width))))
+	draw_style_box(pill(tint.darkened(0.40)),Rect2(p-Vector2(width*0.5,font_size),Vector2(width,font_size+6)))
+	draw_string(font,p+Vector2(-width*0.5+4,1),name,HORIZONTAL_ALIGNMENT_CENTER,width-8,fit,Color.WHITE)
+
+func hq_structure(p: Vector2, w: float, h: float, floors: int, warehouse: bool) -> void:
+	var dark := company_tint().darkened(0.28)
+	var light := company_tint().lightened(0.28)
+	draw_set_transform(art_offset()+p*art_scale(),0,Vector2.ONE*art_scale())
+	oval(Vector2(8,4),w*1.15,w*0.51,Color("#273d354f"))
+	poly([[-w,-w*0.45],[0,0],[0,-h],[-w,-h-w*0.45]],dark,INK,3)
+	poly([[0,0],[w,-w*0.45],[w,-h-w*0.45],[0,-h]],light,INK,3)
+	poly([[-w,-h-w*0.45],[0,-h-w*0.90],[w,-h-w*0.45],[0,-h]],Color("#596f76"),INK,3)
+	for n in range(1,8):
+		var x := w*n/8.0
+		line(Vector2(-w+x,-h-w*0.45-x*0.45),Vector2(x,-h-x*0.45),Color("#84989a"),2)
+	if warehouse:
+		for n in range(3):
+			var x := -w + 12 + n*w/3.0
+			var y := x*0.45
+			poly([[x,y],[x+w/3.0-12,y+(w/3.0-12)*0.45],[x+w/3.0-12,y+(w/3.0-12)*0.45-62],[x,y-62]],Color("#344858"),INK,2)
+			for k in range(6):
+				line(Vector2(x+2,y-8-k*9),Vector2(x+w/3.0-14,y+(w/3.0-14)*0.45-8-k*9),Color("#72888e"),2)
+	else:
+		for floor_index in range(floors):
+			for n in range(3):
+				var x := -w + 12 + n*w/3.0
+				window(Vector2(x,x*0.45-22-floor_index*h/floors),w/3.0-17,29,1)
+				var right := 10+n*w/3.0
+				window(Vector2(right,-right*0.45-22-floor_index*h/floors),w/3.0-17,29,-1)
+				if headquarters and n == 1:
+					var person := Vector2(right+11,-right*0.45-37-floor_index*h/floors)
+					draw_circle(person+Vector2(sin(time*2.3+floor_index)*2 if not game.state.reduced_motion else 0,0),4,Color("#364c57"))
+					line(person+Vector2(0,5),person+Vector2(0,11),Color("#364c57"),6)
+		poly([[12,-5],[42,-19],[42,-58],[12,-44]],Color("#223c4a"),INK,2)
+	brand(Vector2(0,-h+12),minf(240,w*1.3),18)
+	draw_set_transform(art_offset(),0,Vector2.ONE*art_scale())
+
+func company_van(p: Vector2) -> void:
+	draw_set_transform(art_offset()+p*art_scale(),0,Vector2.ONE*art_scale())
+	oval(Vector2(6,4),64,18,Color("#21382d66"))
+	for x in [-35,39]:
+		draw_circle(Vector2(x,-1),15,INK)
+		draw_circle(Vector2(x,-1),6,Color("#9ba7ac"))
+	poly([[-63,-15],[45,-15],[65,-28],[55,-51],[30,-68],[-63,-68]],Color("#e7e5d4"),INK,3)
+	poly([[-63,-68],[-43,-81],[37,-81],[55,-68]],Color("#f8f5e7"),INK,2)
+	poly([[32,-63],[51,-50],[53,-38],[32,-38]],Color("#426879"),INK,2)
+	draw_rect(Rect2(-60,-40,88,7),company_tint())
+	brand(Vector2(-15,-47),90,12)
+	draw_set_transform(art_offset(),0,Vector2.ONE*art_scale())
+
 func draw_hq() -> void:
 	var motion := 0.0 if game.state.reduced_motion else time
-	for i in range(9):
-		for j in range(2):
-			var tile := Vector2(570-58*i+58*j,494+32*i+32*j)
-			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(58,33),Vector2(116,66)),Rect2(i%8*88,150,88,50))
-	draw_object(Vector2(572,515),"cabin",game.state.hq,motion,3.0)
-	draw_object(Vector2(135,511),"vehicle",["barrow",false],motion,2.1)
-	draw_object(Vector2(332,566),"crew",{"i":0,"role":"manager"},motion,2.35)
-	draw_object(Vector2(925,570),"pallet",0,motion,2.25)
-	draw_object(Vector2(746,632),"cone",0,motion,2.2)
-	draw_object(Vector2(631,691),"cone",0,motion,2.2)
+	var tier: int = game.state.hq
+	var tint := company_tint()
+	# A bigger compound opens at each headquarters tier.
+	var breadth := 3 + tier
+	for i in range(breadth):
+		for j in range(4+tier):
+			var tile := Vector2(500-58*i+58*j,335+32*i+32*j)
+			draw_texture_rect_region(Plot.SURFACE,Rect2(tile-Vector2(58,33),Vector2(116,66)),Rect2((i+j)%8*88,150,88,50))
+	for i in range(6):
+		draw_object(Vector2(100+i*145,232+absf(2.5-i)*20),"tree",0,motion,1.45)
+	if tier <= 1:
+		draw_object(Vector2(530,420),"cabin",tier,motion,2.7)
+	elif tier == 2:
+		hq_structure(Vector2(520,410),135,90,1,false)
+	elif tier == 3:
+		hq_structure(Vector2(382,385),111,80,1,false)
+		hq_structure(Vector2(685,425),130,95,1,true)
+	elif tier == 4:
+		hq_structure(Vector2(340,385),172,116,1,true)
+		hq_structure(Vector2(700,420),145,143,2,false)
+	else:
+		hq_structure(Vector2(310,395),125,110,2,true)
+		hq_structure(Vector2(620,450),179,246,4,false)
+		hq_structure(Vector2(840,380),85,105,1,false)
+	for i in range(2+tier):
+		draw_object(Vector2(145+i*110,489+i*13),"pallet",0,motion,1.65)
+	var parked := 0
+	for machine: Dictionary in game.catalog.fleet:
+		if game.level(machine.id) == 0:
+			continue
+		draw_object(Vector2(120+parked%4*210,568+floori(parked/4.0)*68),"vehicle",[machine.art,false],0,1.5)
+		parked += 1
+		if parked >= mini(2+tier,8):
+			break
+	if parked == 0:
+		draw_object(Vector2(150,555),"vehicle",["barrow",false],0,1.8)
+	for i in range(1+tier):
+		var phase := motion*0.4+i*1.7
+		draw_object(Vector2(240+i*105+sin(phase)*22,450+i*22),"crew",{"i":i,"role":"manager" if i==0 else "crew","walk":true},motion,1.55)
+	# Delivery van travels through the front apron, stopping at the compound.
+	if tier >= 1:
+		company_van(Vector2(655+sin(motion*0.30)*125,631))
+	if tier >= 2:
+		draw_style_box(pill(tint.darkened(0.35)),Rect2(232,688,536,39))
+		draw_string(ThemeDB.fallback_font,Vector2(240,716),game.state.company_name,HORIZONTAL_ALIGNMENT_CENTER,520,25,Color.WHITE)
 	draw_effects()
 
 func event_position() -> Vector2:
@@ -638,21 +748,43 @@ func event_position() -> Vector2:
 		"tea": return iso(8.3,2.9) + Vector2(-10,-40)
 		_: return MARKS[game.event_state.target]
 
+# Keep the same touch target in either camera and above the bottom hint.
+func event_centre() -> Vector2:
+	var centre := art_offset() + event_position() * art_scale()
+	var margin := Vector2.ONE * EVENT_RADIUS
+	return centre.clamp(margin, size - margin - Vector2(0, 97))
+
 func draw_event(motion: float) -> void:
-	var p := event_position()
-	var pulse := 29.0 + sin(motion*6)*4
-	if game.event_state.id == "apprentice":
-		draw_object(p + Vector2(0,45),"crew",{"i":2,"role":"crew"},0)
-		caption(p + Vector2(7,-20),"?",22,Color("#f7e1a0"))
-		return
-	draw_arc(p, pulse + 5,0,TAU,32,Color("#fff0bb"),4,true)
-	if game.event_state.id == "tea":
-		draw_circle(p,27,INK,true,-1,true)
-		draw_arc(p + Vector2(8,0),9,0,TAU,16,GOLD,3,true)
-		poly([[p.x-14,p.y-8],[p.x+7,p.y-8],[p.x+5,p.y+9],[p.x-10,p.y+9]],GOLD)
-	else:
-		draw_circle(p,24,INK,true,-1,true)
-		caption(p+Vector2(-7,9),str(game.event_state.hits),25,GOLD)
+	draw_set_transform(event_centre(), 0, Vector2.ONE * 1.9)
+	draw_circle(Vector2(0,3), 32, Color("#10212599"), true, -1, true)
+	draw_circle(Vector2.ZERO, 31, INK, true, -1, true)
+	draw_arc(Vector2.ZERO, 33 + sin(motion*6)*2, 0, TAU, 48, Color("#fff0bb"), 4, true)
+	match game.event_state.id:
+		"apprentice":
+			draw_texture_rect_region(CREW,Rect2(-20,-24,32,48),Rect2(128,0,128,192))
+			caption(Vector2(9,-1),"?",20,GOLD)
+		"tea":
+			draw_arc(Vector2(8,0),9,0,TAU,16,GOLD,4,true)
+			poly([[-15,-10],[8,-10],[6,11],[-11,11]],GOLD)
+		"digger":
+			caption(Vector2(-9,11),str(game.event_state.hits),30,GOLD)
+		"biscuit":
+			draw_circle(Vector2(0,2),21,Color("#bd6728"),true,-1,true)
+			draw_circle(Vector2(0,-1),20,Color("#ffcc78"),true,-1,true)
+			for chip in [Vector2(-10,-8),Vector2(5,-12),Vector2(-2,1),Vector2(11,4),Vector2(-8,11)]:
+				draw_circle(chip,3.7,Color("#643722"),true,-1,true)
+		"cone":
+			poly([[-18,14],[-5,-20],[1,-20],[13,14]],Color("#ff722e"))
+			poly([[-13,1],[-10,-7],[6,-7],[9,1]],Color.WHITE)
+			line(Vector2(-21,15),Vector2(16,15),GOLD,5)
+			draw_circle(Vector2(19,14),13,INK,true,-1,true)
+			draw_circle(Vector2(19,14),11,GOLD,true,-1,true)
+			caption(Vector2(13,21),str(game.event_state.hits),19,INK)
+		"key":
+			draw_arc(Vector2(-10,-10),10,0,TAU,24,GOLD,6,true)
+			line(Vector2(-4,-4),Vector2(17,17),GOLD,7)
+			line(Vector2(8,8),Vector2(3,13),GOLD,5)
+			line(Vector2(15,15),Vector2(9,21),GOLD,5)
 
 func draw_effects() -> void:
 	for fx: Dictionary in effects:
@@ -702,8 +834,30 @@ func draw_vehicle(kind: String, motion: float, running: bool) -> void:
 		"heavy_dumper": dumper(motion,1,true)
 		"handler": dumper(motion,2)
 		"compactor": compactor(motion,running)
+		"roller": road_roller(motion,running)
 		"mixer": mixer(motion)
 		"saw": concrete_saw(motion)
+
+func road_roller(motion: float,running: bool) -> void:
+	oval(Vector2(8,3),67,15,Color("#25373c66"))
+	for centre: Vector2 in [Vector2(-40,-10),Vector2(37,4)]:
+		poly([[centre.x-20,centre.y-6],[centre.x+8,centre.y-21],[centre.x+41,centre.y-9],
+			[centre.x+41,centre.y+8],[centre.x+10,centre.y+24],[centre.x-20,centre.y+13]],Color("#6c828a"),INK,3)
+		oval(centre+Vector2(-6,5),15,18,Color("#3e505a"))
+		oval(centre+Vector2(-6,5),9,12,Color("#a4b7ba"))
+		var mark := Vector2.from_angle(motion*6.0)*7.0
+		if running:
+			oval(centre+Vector2(-6,5)+mark,2,2,INK)
+	poly([[-49,-27],[32,-8],[72,-30],[-8,-52]],Color("#ffca58"),INK,3)
+	poly([[-49,-27],[32,-8],[32,-26],[-49,-45]],Color("#dba047"),INK,3)
+	poly([[32,-8],[72,-30],[72,-47],[32,-26]],Color("#b87b40"),INK,3)
+	poly([[-17,-40],[18,-23],[18,-76],[-17,-93]],Color("#31434e"),INK,3)
+	poly([[18,-23],[43,-39],[43,-91],[18,-76]],Color("#536c76"),INK,3)
+	poly([[-12,-50],[13,-37],[13,-71],[-12,-84]],Color("#8dbdca"),INK,2)
+	poly([[23,-35],[38,-44],[38,-81],[23,-72]],Color("#a2cdd3"),INK,2)
+	line(Vector2(-9,-75),Vector2(9,-61),Color("#deefe5"),2)
+	poly([[-23,-92],[3,-109],[48,-91],[20,-73]],Color("#ffd371"),INK,3)
+	oval(Vector2(21,-101),6,4,Color("#ef9a44"))
 
 func mixer(motion: float) -> void:
 	oval(Vector2(5,1),50,13,Color("#43595166"))

@@ -65,6 +65,8 @@ var nav: Array[Button] = []
 var prices: Array[Dictionary] = []
 var milestone_labels: Array[Label] = []
 var bulk_buttons: Array[Button] = []
+var company_page := 0
+var stat_labels := {}
 var hq_buy: Button
 var hq_cost: Label
 var overlay: ColorRect
@@ -77,18 +79,19 @@ var reinvest_timer := 0.0
 var pending_offline: Dictionary = {}
 var strong := FontVariation.new()
 
+const RELEASE := "Beta 0.1"
+var save_path := Game.save_store.FILE
+var save_error := false
+var last_frame := 0
+var live_game: Game
+var practice_bar: BoxContainer
+var practice_stage: Button
+
 func _ready() -> void:
-	var now := int(Time.get_unix_time_from_system())
-	game.state = game.save_store.load_state(game.catalog)
-	var checkpoint_before_offline := game.state.duplicate(true)
-	pending_offline = game.offline.settle(game, now)
-	var error := game.save_store.write(game.state, now)
-	if error != OK and not pending_offline.is_empty():
-		game.state = checkpoint_before_offline
-		pending_offline.clear()
-	game.checkpoint.connect(save)
-	game.feedback.connect(feedback)
-	game.structure_changed.connect(queue_rebuild)
+	last_frame = int(Time.get_unix_time_from_system())
+	game.state = game.save_store.load_state(game.catalog, save_path)
+	settle_and_save(last_frame)
+	connect_game()
 	strong.base_font = ThemeDB.fallback_font
 	strong.variation_embolden = 0.9
 	audio = Audio.new()
@@ -96,33 +99,71 @@ func _ready() -> void:
 	audio.settings(game.state)
 	build_shell()
 	rebuild()
-	if error != OK:
-		notify("Local save is unavailable", 5.0)
-	if not pending_offline.is_empty():
+	if save_error:
+		var sheet := modal("Save unavailable",save_status() + " You can try the game in this session. Your existing files will be left alone. Check your browser storage or open a compatible version before starting again.")
+		sheet.add_child(action("Continue without saving",dismiss,true))
+	elif not pending_offline.is_empty():
 		welcome_back()
+	elif game.save_store.last_load_status == "recovered":
+		notify("Progress restored from your backup",5.0)
+
+func connect_game() -> void:
+	game.checkpoint.connect(save)
+	game.feedback.connect(feedback)
+	game.structure_changed.connect(queue_rebuild)
+
+func settle_and_save(now: int) -> void:
+	var prior := game.state.duplicate(true)
+	var report := game.offline.settle(game,now)
+	save_error = game.save_store.write(game.state,now,save_path) != OK
+	if save_error:
+		game.state = prior
+	elif not report.is_empty():
+		pending_offline = report
 
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		save()
-	if what == NOTIFICATION_APPLICATION_PAUSED:
-		stopped = true
-	elif what == NOTIFICATION_APPLICATION_RESUMED and stopped:
-		stopped = false
-		var now := int(Time.get_unix_time_from_system())
-		var prior := game.state.duplicate(true)
-		pending_offline = game.offline.settle(game,now)
-		if game.save_store.write(game.state,now) != OK:
-			game.state = prior
-			pending_offline.clear()
-		if not pending_offline.is_empty():
-			rebuild()
-			welcome_back()
+		pause_work()
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED]:
+		resume_work()
+
+func pause_work() -> void:
+	if stopped:
+		return
+	stopped = true
+	if is_instance_valid(view):
+		view.cancel_hold()
+	save()
+
+func resume_work() -> void:
+	if not stopped:
+		return
+	stopped = false
+	last_frame = int(Time.get_unix_time_from_system())
+	if live_game != null:
+		return
+	settle_and_save(last_frame)
+	if save_error:
+		notify("Couldn’t save on this device",4.0)
+	elif not pending_offline.is_empty():
+		rebuild()
+		welcome_back()
 
 func _process(delta: float) -> void:
 	if stopped:
 		return
+	# Some mobile browsers freeze the tab without sending a pause notification.
+	var now := int(Time.get_unix_time_from_system())
+	if now - last_frame >= 15 and live_game == null:
+		if is_instance_valid(view):
+			view.cancel_hold()
+		game.state.stamp = maxi(int(game.state.stamp),last_frame)
+		stopped = true
+		resume_work()
+		return
+	last_frame = now
 	game.tick(delta)
 	if is_instance_valid(meter):
 		meter.value = lerpf(meter.value,target_progress,1.0-exp(-12.0*delta))
@@ -153,11 +194,27 @@ func _input(event: InputEvent) -> void:
 		audio.unlock(game.state)
 
 func save() -> void:
+	if live_game != null or game.state.get("_save_locked",false):
+		return
 	var now := int(Time.get_unix_time_from_system())
-	if game.save_store.write(game.state, now) == OK:
-		game.state.stamp = now
-	else:
-		notify("Couldn’t save on this device", 4.0)
+	var failed := game.save_store.write(game.state,now,save_path) != OK
+	if failed and not save_error:
+		notify("Couldn’t save on this device",4.0)
+	save_error = failed
+
+func save_status() -> String:
+	if live_game != null:
+		return "Practice only · Changes are discarded."
+	if save_error:
+		match game.save_store.last_load_status:
+			"incompatible": return "Saving off · This save needs a different game version."
+			"damaged": return "Saving off · Neither local copy could be read."
+			_: return "Saving off · Local storage unavailable."
+	if not game.save_store.last_write_mirrored:
+		return "Saved locally · Backup unavailable."
+	if game.save_store.last_load_status == "recovered":
+		return "Restored from backup · Saved on this device."
+	return "Saved on this device · Local backup enabled."
 
 func round_box(colour: Color, radius: int = 20, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -276,6 +333,14 @@ func build_shell() -> void:
 	var settings := action("Settings",open_settings)
 	settings.custom_minimum_size = Vector2(164,88)
 	top.add_child(settings)
+	practice_bar = box(false,12)
+	root.add_child(practice_bar)
+	practice_bar.add_child(action("Practice · Exit",exit_practice,true))
+	practice_stage = action("Finish stage",finish_practice_stage)
+	expand(practice_stage)
+	practice_bar.add_child(practice_stage)
+	practice_bar.add_child(action("Change job",open_practice))
+	practice_bar.hide()
 	content = box(true,14)
 	expand(content,true)
 	root.add_child(content)
@@ -336,6 +401,7 @@ func rebuild() -> void:
 		child.queue_free()
 	prices.clear()
 	milestone_labels.clear()
+	stat_labels.clear()
 	bulk_buttons.clear()
 	view = null
 	title = null
@@ -420,7 +486,7 @@ func build_site() -> void:
 		next_button(content)
 
 func build_upgrades() -> void:
-	section(content,"Upgrades","Tools, crew and site improvements")
+	section(content,"Upgrades","Crew stays with you. Site tools reset on each contract.")
 	var switches := box(false,9)
 	content.add_child(switches)
 	var quantity := label("BUY QUANTITY",27,GOLD,true)
@@ -433,10 +499,10 @@ func build_upgrades() -> void:
 	for item: Dictionary in game.catalog.upgrades:
 		if item.id in ["dig","crew"]:
 			add_upgrade(list,item)
-	for group: Array in [["On this estate",["site"]],["Company investments",["company","crew"]],["Equipment",["machine"]]]:
+	for group: Array in [["This contract only",["site"]],["Company investments",["company","crew"]],["Equipment",["machine"]]]:
 		list.add_child(label(group[0],32,GOLD,true))
 		for item: Dictionary in game.catalog.upgrades:
-			if item.scope in group[1] and item.id not in ["dig","crew"]:
+			if item.scope in group[1] and item.id not in ["dig","crew"] and not item.has("hq"):
 				add_upgrade(list,item,true)
 
 func add_bulk(parent: BoxContainer) -> void:
@@ -470,7 +536,7 @@ func meter_style(colour: Color) -> StyleBoxFlat:
 	return style
 
 func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false) -> void:
-	if game.state.site < item.get("site",0) and not show_locked:
+	if game.upgrade_locked(item) and not show_locked:
 		return
 	var card := panel(list,CARD,24)
 	var row := box(false,14)
@@ -494,14 +560,16 @@ func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false
 	var names := box(true,1)
 	expand(names)
 	row.add_child(names)
-	var line := label(item.name,36,INK,true)
-	line.clip_text = true
+	var line := label(item.name,32 if tab == Tab.COMPANY else 36,INK,true)
+	line.clip_text = tab != Tab.COMPANY
+	if tab == Tab.COMPANY:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(line)
 	var details: Label
 	if tab == Tab.UPGRADES:
 		details = label("",23,GOLD,true)
 		names.add_child(details)
-	var perk := label(item.perk,28,MUTE)
+	var perk := label(item.perk + (" · This job only" if item.scope == "site" else ""),28,MUTE)
 	perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	names.add_child(perk)
 	var buy := action("",buy_item.bind(item),true)
@@ -511,6 +579,7 @@ func add_upgrade(list: VBoxContainer,item: Dictionary, show_locked: bool = false
 	if tab == Tab.UPGRADES:
 		var funds := ProgressBar.new()
 		funds.max_value = 1.0
+		funds.step = 0.001
 		funds.show_percentage = false
 		funds.custom_minimum_size.y = 9
 		funds.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -546,44 +615,109 @@ func section(parent: Node, heading: String, detail: String = "") -> void:
 		column.add_child(subtitle)
 
 func build_company() -> void:
-	section(content,"Headquarters","Permanent upgrades and company staff")
-	field_view(519,true)
-	var controls := box(false,9)
-	content.add_child(controls)
-	var name_label := label(Game.HQ_NAMES[game.state.hq].to_upper(),28,GOLD,true)
-	expand(name_label)
-	controls.add_child(name_label)
-	add_bulk(controls)
+	section(content,"Headquarters",game.state.company_name)
+	field_view(420,true)
+	var tabs := box(false,8)
+	content.add_child(tabs)
+	for index in range(5):
+		var control := action(["HQ","Upgrades","Staff","Stats","Goals"][index], func() -> void:
+			company_page = index
+			if index == 2:
+				bulk = 1
+			rebuild(), company_page == index)
+		expand(control)
+		tabs.add_child(control)
 	var list := scroll_list(content)
-	var hq_row := box(false,14)
-	panel(list).add_child(hq_row)
-	var details := box(true,0)
-	expand(details)
-	hq_row.add_child(details)
-	details.add_child(label("Develop your headquarters",33,INK,true))
-	hq_cost = label("+10% work output per headquarters level",24,MUTE)
-	details.add_child(hq_cost)
-	hq_buy = action("Upgrade",game.expand_hq,true)
-	hq_buy.custom_minimum_size.x = 246
-	hq_row.add_child(hq_buy)
-	if game.state.hq == 2:
-		var row := box(false,13)
-		panel(list).add_child(row)
-		var account := box(true,2)
-		expand(account)
-		row.add_child(account)
-		account.add_child(label("Accountant",33,INK,true))
-		account.add_child(label("Reinvest in permanent upgrades",25,MUTE))
-		row.add_child(action("Configure",accountant,true))
-	section(list,"Company milestones","Each completed milestone adds 1% work output from Patio onward")
-	for goal: Array in game.milestones.GOALS:
-		var entry := label("",28,INK,true)
-		entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		panel(list,CARD,15).add_child(entry)
-		milestone_labels.append(entry)
-	for item: Dictionary in game.catalog.upgrades:
-		if item.scope in ["company","crew"]:
-			add_upgrade(list,item,true)
+	match company_page:
+		0:
+			var hq_row := box(false,14)
+			panel(list).add_child(hq_row)
+			var details := box(true,4)
+			expand(details)
+			hq_row.add_child(details)
+			var name_label := label(Game.HQ_NAMES[game.state.hq],36,GOLD,true)
+			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			details.add_child(name_label)
+			hq_cost = label("",26,MUTE)
+			hq_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			details.add_child(hq_cost)
+			hq_buy = action("Upgrade",game.expand_hq,true)
+			hq_buy.custom_minimum_size.x = 246
+			hq_row.add_child(hq_buy)
+			list.add_child(action("Customise company",customise_company,true))
+			for tier in range(Game.HQ_NAMES.size()):
+				var description: String = ["Basic workshop", "Larger compound", "Accountant and automation", "Recruiter and business investments", "Plant manager and fleet automation", "Operations manager and site automation"][tier]
+				var stage_label := label("%s  ·  %s\n%s" % [Game.HQ_NAMES[tier], "Current" if tier == game.state.hq else ("Built" if tier < game.state.hq else game.economy.pounds(Game.HQ_COSTS[tier-1])),description],27,GREEN if tier <= game.state.hq else MUTE,true)
+				stage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				panel(list,CARD).add_child(stage_label)
+		1:
+			var controls := box(false,8)
+			list.add_child(controls)
+			add_bulk(controls)
+			for group: String in game.company.GROUPS:
+				list.add_child(label(group,33,GOLD,true))
+				for id: String in game.company.GROUPS[group]:
+					for item: Dictionary in game.catalog.upgrades:
+						if item.id == id:
+							add_upgrade(list,item,true)
+		2:
+			list.add_child(action("Automatic purchasing settings",accountant,true))
+			for item: Dictionary in game.catalog.upgrades:
+				if item.get("office",false):
+					add_upgrade(list,item,true)
+		3:
+			if game.state.stats_partial:
+				var note := label("Older saves retain known totals; historic quantities and play time were not recorded.",25,MUTE)
+				note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				list.add_child(note)
+			for key: String in ["lifetime_cash","contracts","lifetime_hires","fleet","excavated","drainage","total_work","play_seconds","offline_cash"]:
+				var line := box(false,12)
+				panel(list,CARD).add_child(line)
+				var caption := label({"lifetime_cash":"Lifetime earnings","contracts":"Contracts completed","lifetime_hires":"Employees hired (lifetime)","fleet":"Machines owned","excavated":"Soil excavated","drainage":"Drainage installed","total_work":"Construction work","play_seconds":"Active time played","offline_cash":"Offline earnings"}[key],28,MUTE,true)
+				caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				expand(caption)
+				line.add_child(caption)
+				var value := label("",30,GREEN,true)
+				line.add_child(value)
+				stat_labels[key] = value
+		4:
+			section(list,"Company milestones","Each completed milestone adds 1% work output from Patio onward")
+			for goal: Array in game.milestones.GOALS:
+				var entry := label("",28,INK,true)
+				entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				panel(list,CARD,15).add_child(entry)
+				milestone_labels.append(entry)
+
+func customise_company() -> void:
+	var sheet := modal("Company identity","Your name and colour appear on company property and machinery.")
+	var name_input := LineEdit.new()
+	name_input.text = game.state.company_name
+	name_input.max_length = 24
+	name_input.custom_minimum_size.y = 85
+	name_input.add_theme_font_size_override("font_size",34)
+	sheet.add_child(name_input)
+	var palette := box(false,10)
+	sheet.add_child(palette)
+	var chosen := [int(game.state.company_colour)]
+	var buttons: Array[Button] = []
+	for index in range(game.company.COLOURS.size()):
+		var pick := action("✓" if chosen[0] == index else "",func() -> void:
+			chosen[0] = index
+			for i in range(buttons.size()):
+				buttons[i].text = "✓" if i == index else "")
+		pick.add_theme_stylebox_override("normal",round_box(Color(game.company.COLOURS[index]),16))
+		pick.add_theme_stylebox_override("hover",round_box(Color(game.company.COLOURS[index]).lightened(0.12),16))
+		pick.tooltip_text = game.company.COLOUR_NAMES[index]
+		expand(pick)
+		palette.add_child(pick)
+		buttons.append(pick)
+	sheet.add_child(action("Save company identity",func() -> void:
+		game.state.company_name = game.company.clean_name(name_input.text)
+		game.state.company_colour = chosen[0]
+		save()
+		dismiss()
+		rebuild(),true))
+	sheet.add_child(action("Cancel",dismiss))
 
 func build_machinery() -> void:
 	section(content,"Company fleet","Owned machinery and upgrades travel to every job")
@@ -619,7 +753,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	operator.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.add_child(operator)
 	var activity_names := {"clear":"Clearance","aggregate":"Aggregate","brick":"Blockwork","excavate":"Excavation",
-		"drain":"Drainage","compact":"Compaction","finish":"Finishing","pave":"Paving","concrete":"Concrete"}
+		"drain":"Drainage","compact":"Compaction","finish":"Finishing","pave":"Paving","concrete":"Concrete","surfacing":"Tarmac surfacing"}
 	var activities := PackedStringArray()
 	for activity: String in item.activities:
 		activities.append(activity_names[activity])
@@ -632,7 +766,7 @@ func add_fleet_card(list: VBoxContainer, item: Dictionary) -> void:
 	prices.append({"item":item,"name":machine_name,"button":buy,"fleet_status":status,"operator":operator})
 
 func build_contracts() -> void:
-	section(content,"Contracts","Sign off all six houses to unlock the next estate")
+	section(content,"Contracts","Finish each contract to unlock the next job")
 	if game.state.done:
 		next_button(content)
 	var list := scroll_list(content)
@@ -658,6 +792,8 @@ func build_contracts() -> void:
 				buildings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				photo.custom_minimum_size = Vector2(206,155)
 				row.add_child(photo)
+			elif index < game.catalog.contracts.playable.size():
+				row.add_child(illustration(3,144))
 			var number := label("%02d" % (index + 1),26,MUTE,true)
 			number.custom_minimum_size.x = 54
 			row.add_child(number)
@@ -671,11 +807,15 @@ func build_contracts() -> void:
 				if index < game.state.site or (index == game.state.site and game.state.done):
 					status = "COMPLETE"
 				elif index == game.state.site:
-					status = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
+					status = "%d / %d %sS" % [game.state.house,game.contract.HOUSES,game.catalog.work_unit(game.state.site).to_upper()]
 				elif index == game.state.site + 1 and game.state.done:
 					status = "AVAILABLE"
 			var status_label := label(status,22,GREEN if live or status in ["COMPLETE","AVAILABLE"] else MUTE,true)
-			row.add_child(status_label)
+			if status == "AVAILABLE":
+				status_label.free()
+				row.add_child(action("Start job",confirm_next,true))
+			else:
+				row.add_child(status_label)
 			if live:
 				contract_status = status_label
 			if index < game.catalog.contracts.playable.size():
@@ -688,7 +828,8 @@ func add_property_briefs(list: VBoxContainer, site: int, properties: Array) -> v
 	var street: String = game.catalog.contracts.playable[site].street
 	var briefs := box(true,10)
 	briefs.visible = briefs_open.get(site,false)
-	var toggle := action("%s · %d property briefs" % [street,properties.size()],func() -> void:
+	var brief_type := "zone" if game.catalog.work_unit(site) == "zone" else "property"
+	var toggle := action("%s · %d %s briefs" % [street,properties.size(),brief_type],func() -> void:
 		briefs.visible = not briefs.visible
 		briefs_open[site] = briefs.visible)
 	toggle.toggle_mode = true
@@ -700,7 +841,8 @@ func add_property_briefs(list: VBoxContainer, site: int, properties: Array) -> v
 	for property: Dictionary in properties:
 		var body := box(true,7)
 		panel(briefs,PANEL,20).add_child(body)
-		var heading := label("%d %s  ·  %s" % [property.number,street,property.name],32,INK,true)
+		var address := "Zone %d" % property.number if brief_type == "zone" else "%d %s" % [property.number,street]
+		var heading := label("%s  ·  %s" % [address,property.name],32,INK,true)
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(heading)
 		var challenge := label(property.challenge,27,MUTE)
@@ -719,10 +861,10 @@ func next_button(parent: Node) -> void:
 func show_report() -> void:
 	if celebration>0 or not game.state.done:
 		return
-	var sheet := modal("Job signed off!",game.catalog.title(game.state.site))
+	var sheet := modal("Job signed off!",game.state.company_name + " · " + game.catalog.title(game.state.site))
 	var stats := game.state
 	var rows := [
-		["Houses signed off",str(game.contract.HOUSES)],
+		[game.catalog.work_unit(stats.site).capitalize()+"s signed off",str(game.contract.HOUSES)],
 		["Total contract earnings",game.economy.pounds(stats.earned,1)],
 		["Completion bonus included",game.economy.pounds(stats.bonus,1)],
 		["Workers on site",str(stats.employed)],
@@ -744,12 +886,13 @@ func show_report() -> void:
 		sheet.add_child(label("Up next   •   "+game.catalog.title(stats.site+1),35,GOLD,true))
 		sheet.add_child(action("Review next contract",confirm_next,true))
 	else:
-		sheet.add_child(label("All five contracts complete",34,GOLD,true))
+		sheet.add_child(label("All available contracts complete",34,GOLD,true))
 	sheet.add_child(action("Back to site",dismiss))
 
 func confirm_next() -> void:
 	var name_text: String = game.catalog.title(game.state.site + 1)
-	var sheet := modal(name_text,"Work through six properties. Bring your crew, fleet and company upgrades to the new estate.")
+	var unit := "work zones" if game.catalog.work_unit(game.state.site+1) == "zone" else "properties"
+	var sheet := modal(name_text,"Work through six %s. Your crew, fleet and company upgrades carry over. The shovel and other site upgrades reset." % unit)
 	sheet.add_child(action("Start contract",func() -> void:
 		dismiss()
 		if game.start_next():
@@ -760,10 +903,12 @@ func confirm_next() -> void:
 func update_display() -> void:
 	if not is_instance_valid(balance):
 		return
+	practice_bar.visible = live_game != null
+	practice_stage.disabled = game.state.done or tab != Tab.SITE
 	balance.text = game.economy.pounds(game.state.balance,1)
 	rate.text = "%s / sec" % game.economy.pounds(0 if game.state.done else game.production.automatic_income(game),2)
 	if is_instance_valid(contract_status):
-		contract_status.text = "%d / %d HOUSES" % [game.state.house,game.contract.HOUSES]
+		contract_status.text = "%d / %d %sS" % [game.state.house,game.contract.HOUSES,game.catalog.work_unit(game.state.site).to_upper()]
 	for site: int in property_statuses:
 		var badges: Array = property_statuses[site]
 		var completed := game.signed_off_houses(site)
@@ -782,7 +927,8 @@ func update_display() -> void:
 		var property := game.catalog.property_at(game.state.site,game.state.house)
 		title.text = property.name if not property.is_empty() and not game.state.done else game.catalog.title(game.state.site)
 		var fraction := float(game.state.work) / float(game.stage_data()[3])
-		stage.text = "All six houses signed off" if game.state.done else "House %d/%d   •   %s   %d%%" % [game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
+		var unit := game.catalog.work_unit(game.state.site)
+		stage.text = "All six %ss signed off" % unit if game.state.done else "%s %d/%d   •   %s   %d%%" % [unit.capitalize(),game.state.house+1,game.contract.HOUSES,game.stage_data()[0],floori(fraction*100)]
 		if fraction < target_progress or game.state.reduced_motion:
 			meter.value = fraction
 		target_progress = fraction
@@ -795,6 +941,16 @@ func update_display() -> void:
 				game.state.tutorial = 3
 			elif game.state.tutorial == 3 and game.level("crew") > 0:
 				game.state.tutorial = 4
+			if game.state.tutorial in [2,3]:
+				var id := "dig" if game.state.tutorial == 2 else "crew"
+				for item: Dictionary in game.catalog.upgrades:
+					if item.id == id:
+						var needed := ceili(float(game.quote(item,1).cost) - float(game.state.balance))
+						if needed > 0:
+							instruction = "Tap or hold • %s to go for %s" % [game.economy.pounds(needed),"the sharp shovel" if id == "dig" else "Alfie"]
+						else:
+							instruction = TUTORIAL[game.state.tutorial]
+						break
 			hint.text = instruction
 		elif event.boost > 0.0:
 			hint.text = "Crew boost  •  +50%% automatic work for %ds" % ceili(event.boost)
@@ -814,16 +970,22 @@ func update_display() -> void:
 			p.fleet_status.text = "%s  ·  %.1f power / level" % ["Owned · Lv %d" % level if level > 0 else "Unowned",effective]
 			p.operator.text = "Operator   " + game.operator_for(item)
 		elif p.has("level"):
-			p.level.text = "LEVEL %d  /  %d" % [level,int(item.max)]
+			p.level.text = "LEVEL %d  /  %d" % [level,game.purchase_cap(item)]
 		else:
 			p.name.text = "%s  ·  Lv %d" % [item.name,level]
 		var order := game.quote(item,bulk)
-		var locked: bool = game.state.site < item.get("site",0)
+		var locked: bool = game.upgrade_locked(item)
 		p.button.disabled = locked or order.count == 0 or order.cost > game.state.balance or (item.scope == "site" and game.state.done)
-		if locked:
-			p.button.text = "Contract %d  ·  %s" % [int(item.site)+1,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else "Contract %d" % (int(item.site)+1)
-		elif level >= int(item.max):
-			p.button.text = "Max level"
+		if locked and game.state.hq < item.get("hq",0):
+			p.button.text = ["Shed","Cabin","Office","Yard","Depot","Corporate HQ"][int(item.hq)]
+			p.button.add_theme_font_size_override("font_size",23)
+		elif locked:
+			var unlock := "Contract %d" % (int(item.site)+1)
+			if item.has("zone"):
+				unlock = "Job %d · Zone %d" % [int(item.site)+1,int(item.zone)+1]
+			p.button.text = "%s  ·  %s" % [unlock,game.economy.pounds(game.quote(item,1).cost)] if p.has("fleet_status") else unlock
+		elif level >= game.purchase_cap(item):
+			p.button.text = "At cap" if game.purchase_cap(item) < int(item.max) else "Max level"
 		elif order.count == 0:
 			p.button.text = "%s" % game.economy.pounds(game.quote(item,1).cost)
 		else:
@@ -832,11 +994,11 @@ func update_display() -> void:
 			var closed: bool = item.scope == "site" and game.state.done
 			var cost: float = order.cost if order.count > 0 else game.quote(item,1).cost
 			p.funds.value = 0.0 if locked or closed else (1.0 if cost <= 0.0 else minf(game.state.balance/cost,1.0))
-			if not locked and level < int(item.max) and not closed:
+			if not locked and level < game.purchase_cap(item) and not closed:
 				p.button.text = "Buy  " + p.button.text
-			elif not locked and level < int(item.max):
+			elif not locked and level < game.purchase_cap(item):
 				p.button.text = "Job complete"
-		if p.has("fleet_status") and not locked and level < int(item.max):
+		if p.has("fleet_status") and not locked and level < game.purchase_cap(item):
 			p.button.text = ("Upgrade   " if level > 0 else "Purchase   ") + p.button.text
 	if not milestone_labels.is_empty():
 		var progress := game.milestones.progress(game)
@@ -849,8 +1011,20 @@ func update_display() -> void:
 		var can_upgrade: bool = game.state.hq < Game.HQ_COSTS.size()
 		hq_buy.text = game.economy.pounds(Game.HQ_COSTS[game.state.hq]) if can_upgrade else "Max level"
 		hq_buy.disabled = not can_upgrade or game.state.balance < Game.HQ_COSTS[game.state.hq]
-		if game.state.hq == 1:
-			hq_cost.text = "+10% output and unlocks an accountant"
+		var benefits := ["+10% output · Site cabin", "+10% output · Accountant", "+10% output · Recruiter", "+10% output · Plant manager", "+10% output · Operations manager"]
+		hq_cost.text = benefits[game.state.hq] if can_upgrade else "Highest headquarters level"
+	for key: String in stat_labels:
+		var value := ""
+		match key:
+			"lifetime_cash", "offline_cash": value = game.economy.pounds(game.state[key])
+			"contracts": value = str(game.state.site + int(game.state.done))
+			"fleet": value = str(game.company.fleet_units(game))
+			"excavated": value = "%.1f m³" % game.state.excavated
+			"drainage": value = "%.1f m" % game.state.drainage
+			"total_work": value = "%.0f units" % game.state.total_work
+			"play_seconds": value = "%dh %02dm" % [floori(game.state.play_seconds/3600),floori(fmod(game.state.play_seconds,3600)/60)]
+			_: value = str(int(game.state[key]))
+		stat_labels[key].text = value
 
 func feedback(kind: String,amount: float) -> void:
 	var sound := "stage" if kind == "house" else kind
@@ -871,7 +1045,7 @@ func feedback(kind: String,amount: float) -> void:
 		notify("Stage complete  •  +" + game.economy.pounds(amount),2.2)
 	elif kind == "house":
 		var property := game.catalog.property_at(game.state.site,game.state.house-1)
-		var signed_off := str(property.get("name","House %d" % game.state.house))
+		var signed_off := str(property.get("name","%s %d" % [game.catalog.work_unit(game.state.site).capitalize(),game.state.house]))
 		notify("%s signed off  •  +%s" % [signed_off,game.economy.pounds(amount)],3.2)
 	elif kind == "contract":
 		celebration = 0.3 if game.state.reduced_motion else 1.2
@@ -880,7 +1054,8 @@ func feedback(kind: String,amount: float) -> void:
 			tab = Tab.SITE
 		notify("Contract signed off  •  +" + game.economy.pounds(amount),3.0)
 	elif kind == "event":
-		notify("Found Alfie!  +" + game.economy.pounds(amount) if amount > 0 else "Crew boost active",2.7)
+		var result: String = {"biscuit":"Biscuit saved!", "key":"Van key found!"}.get(game.event_state.previous_id,"Found Alfie!")
+		notify(result + "  +" + game.economy.pounds(amount) if amount > 0 else "Crew boost active",2.7)
 	update_display()
 
 func notify(text: String, seconds: float) -> void:
@@ -927,22 +1102,12 @@ func dismiss() -> void:
 
 func welcome_back() -> void:
 	report_pending = game.state.done
-	var sheet := modal("Welcome back", "Your crew earned %s, finished %d stages and signed off %d houses.%s" % [
-		game.economy.pounds(pending_offline.cash), pending_offline.stages, pending_offline.houses,
+	var sheet := modal("Welcome back", "Your crew earned %s, finished %d stages and signed off %d %ss.%s" % [
+		game.economy.pounds(pending_offline.cash), pending_offline.stages, pending_offline.houses, game.catalog.work_unit(game.state.site),
 		" The current contract is signed off." if pending_offline.done else ""])
 	sheet.add_child(action("Back to work",func() -> void:
 		pending_offline.clear()
 		dismiss(),true))
-	sheet.add_child(action("Simulated ad  •  Offline cash bonus",func() -> void:
-		if pending_offline.is_empty():
-			return
-		var tuning: Dictionary = game.catalog.balance.ads
-		var reward := minf(pending_offline.cash * tuning.offline_cash_fraction, game.site_data().pay * tuning.offline_cap_work_units)
-		pending_offline.clear()
-		game.credit(reward)
-		save()
-		dismiss()
-		notify("Test reward  +" + game.economy.pounds(reward),3.0)))
 
 func add_slider(parent: VBoxContainer, title_text: String, initial: float, minimum: float, maximum: float, step: float, handler: Callable) -> void:
 	var heading := label("",29,INK,true)
@@ -961,7 +1126,11 @@ func add_slider(parent: VBoxContainer, title_text: String, initial: float, minim
 	parent.add_child(slider)
 
 func accountant() -> void:
-	var sheet := modal("Accountant","The accountant buys permanent upgrades using a portion of new earnings.")
+	var sheet := modal("Automatic purchasing","Only spend your chosen share of new earnings, while protecting your cash reserve.")
+	if game.state.hq < 2:
+		sheet.add_child(label("Unlocks with the small company office.",30,MUTE))
+		sheet.add_child(action("Done",dismiss,true))
+		return
 	var toggle := action("Automatic purchasing: " + ("On" if game.state.auto else "Off"),func() -> void:
 		game.state.auto = not game.state.auto
 		game.state.allowance = 0.0
@@ -972,10 +1141,32 @@ func accountant() -> void:
 		game.state.spend = int(value)
 		game.state.allowance = 0.0
 		save())
-	sheet.add_child(action("Done",dismiss))
+	sheet.add_child(label("Minimum cash reserve (£)",29,INK,true))
+	var reserve := SpinBox.new()
+	reserve.max_value = 1e18
+	reserve.step = 1
+	reserve.value = game.state.reserve
+	reserve.custom_minimum_size.y = 70
+	reserve.get_line_edit().add_theme_font_size_override("font_size",32)
+	reserve.value_changed.connect(func(value: float) -> void:
+		game.state.reserve = value
+		save())
+	sheet.add_child(reserve)
+	for scope: String in game.company.AUTO_KEYS:
+		var allowed := game.company.automation_available(game,scope)
+		var option := CheckButton.new()
+		option.text = {"company":"Permanent upgrades","crew":"Recruit workers","machine":"Machinery upgrades","site":"Temporary site upgrades"}[scope] + ("" if allowed else " (locked)")
+		option.add_theme_font_size_override("font_size",28)
+		option.button_pressed = game.state.auto_scopes[scope]
+		option.disabled = not allowed
+		option.toggled.connect(func(enabled: bool) -> void:
+			game.state.auto_scopes[scope] = enabled
+			save())
+		sheet.add_child(option)
+	sheet.add_child(action("Done",dismiss,true))
 
 func open_settings() -> void:
-	var sheet := modal("Settings")
+	var sheet := modal("Settings · " + RELEASE,save_status())
 	add_slider(sheet,"Sound effects",game.state.sfx,0,1,0.05,func(value: float) -> void:
 		game.state.sfx = value
 		audio.settings(game.state)
@@ -995,19 +1186,12 @@ func open_settings() -> void:
 		dismiss()
 		tab = Tab.SITE
 		rebuild()))
-	sheet.add_child(action("Simulated ad  •  Test cash reward",func() -> void:
-		var now := int(Time.get_unix_time_from_system())
-		if now < game.state.ad_available:
-			notify("Test reward is available again shortly",3.0)
-			dismiss()
-			return
-		game.state.ad_available = now + int(game.catalog.balance.ads.cooldown_seconds)
-		var reward: float = float(game.site_data().pay) * game.catalog.balance.ads.cash_work_units
-		game.credit(reward)
-		save()
-		dismiss()
-		notify("Test reward  +" + game.economy.pounds(reward),3.0)))
-	sheet.add_child(action("Reset local save",confirm_reset))
+	sheet.add_child(action("Practise a contract",open_practice))
+	sheet.add_child(action("Report a bug",open_feedback))
+	if live_game == null:
+		sheet.add_child(action("Reset local save",confirm_reset))
+	else:
+		sheet.add_child(action("Exit practice",exit_practice))
 	sheet.add_child(action("Close",dismiss,true))
 
 func confirm_reset() -> void:
@@ -1015,12 +1199,93 @@ func confirm_reset() -> void:
 	sheet.add_child(action("Erase progress",func() -> void:
 		dismiss()
 		report_pending = false
-		game.state = game.save_store.fresh()
+		var clean := game.save_store.fresh()
+		if live_game != null or game.save_store.reset(clean,int(Time.get_unix_time_from_system()),save_path) != OK:
+			notify("Couldn’t reset. Your progress is unchanged.",5.0)
+			return
+		save_error = false
+		game.state = clean
+		company_page = 0
+		closeup = false
+		briefs_open.clear()
+		celebration = 0.0
 		game.event_state = Game.Events.new()
 		pending_offline.clear()
 		audio.settings(game.state)
 		tab = Tab.SITE
 		bulk = 1
-		save()
 		rebuild()))
 	sheet.add_child(action("Keep my progress",dismiss,true))
+
+func open_practice() -> void:
+	var sheet := modal("Practise a contract","Try any job with a funded crew. Use Finish stage to skip ahead. Practice purchases and rewards disappear when you leave. Your real company stays separate.")
+	for site in range(game.catalog.contracts.playable.size()):
+		sheet.add_child(action("%02d   %s" % [site + 1, game.catalog.title(site)],start_practice.bind(site)))
+	sheet.add_child(action("Back",dismiss,true))
+
+func reset_view() -> void:
+	dismiss()
+	report_pending = false
+	celebration = 0.0
+	pending_offline.clear()
+	toast.hide()
+	closeup = false
+	tab = Tab.SITE
+	bulk = 1
+	company_page = 0
+	briefs_open.clear()
+	audio.settings(game.state)
+	rebuild()
+
+func start_practice(site: int) -> void:
+	if site < 0 or site >= game.catalog.contracts.playable.size():
+		return
+	if live_game == null:
+		save()
+		live_game = game
+	game = Game.new()
+	connect_game()
+	game.state.site = site
+	game.state.company_name = "Practice Groundworks"
+	game.state.balance = 2500000.0
+	game.state.hq = 2
+	game.state.tutorial = 6
+	for key in ["music","sfx","reduced_motion"]:
+		game.state[key] = live_game.state[key]
+	for item: Dictionary in game.catalog.upgrades:
+		if item.scope in ["crew","machine"] and not game.upgrade_locked(item):
+			game.state.levels[item.id] = 1
+	game.event_state.cooldown = 8.0
+	reset_view()
+
+func finish_practice_stage() -> void:
+	if live_game == null or game.state.done or tab != Tab.SITE:
+		return
+	game.advance(float(game.stage_data()[3]),true,0.0)
+
+func exit_practice() -> void:
+	if live_game == null:
+		return
+	game = live_game
+	live_game = null
+	reset_view()
+	stopped = true
+	resume_work()
+
+func feedback_context() -> String:
+	return "%s · %s · %s\n%s · %s %d · %s\nHQ %d · Save v%d" % [
+		RELEASE,OS.get_name(),"Practice" if live_game != null else "Campaign",
+		game.catalog.title(game.state.site),game.catalog.work_unit(game.state.site).capitalize(),
+		int(game.state.house)+1,game.stage_data()[0],int(game.state.hq)+1,game.save_store.VERSION]
+
+func open_feedback() -> void:
+	var context := feedback_context()
+	var sheet := modal("Report a bug",context + "\n\nTake a screenshot and tell Sam what you tapped, what you expected and what happened. Include your phone and browser. Keep personal details out of public reports.")
+	var report := context + "\n\nDevice and browser\n\nSteps to repeat\n1. \n\nExpected\n\nActual result\n"
+	sheet.add_child(action("Open public GitHub issue form",func() -> void:
+		var link := "https://github.com/sambreakgod/idle-groundwork-tycoon/issues/new?title=" + ("[" + RELEASE + "] ").uri_encode() + "&body=" + report.uri_encode()
+		if OS.shell_open(link) != OK:
+			dismiss()
+			notify("Couldn’t open GitHub. Send a screenshot instead.",5.0),true))
+	sheet.add_child(action("Back to settings",open_settings))
+	sheet.add_child(action("Close",dismiss))

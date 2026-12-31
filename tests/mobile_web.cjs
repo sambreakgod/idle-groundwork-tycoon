@@ -284,6 +284,30 @@ async function checkHouseExtensions(page, context, engine, seedPage) {
   ]);
 }
 
+async function checkCarPark(page, context, engine, seedPage) {
+  for (const house of [0, 1]) {
+    for (const [stage, colour] of [[1,[189,179,160]], [3,[72,79,85]]]) {
+      await page.goto(seedPage);
+      await savedGame(page, { site: 5, house, stage, work: 0.99999999, stage_workload: 1, tutorial: 6, reduced_motion: true });
+      await loadGame(page);
+      await waitForSave(page, save => save.site === 5 && save.house === house && save.stage === stage);
+      await page.touchscreen.tap(341, 70); // Close-up
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.touchscreen.tap(180, 305);
+      await waitForSave(page, save => save.site === 5 && save.house === house && save.stage === stage + 1);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await countWorksiteColour(page, colour, [34,429,320,205]) > 14,
+        `Zone ${house + 1} should render the completed ${stage === 1 ? 'aggregate' : 'tarmac'}`);
+    }
+  }
+  await checkEstateSignoffs(page, seedPage, [
+    { site: 5, house: 0, stage: 4, stageBonus: 690, bonus: 380 },
+    { site: 5, house: 1, stage: 4, stageBonus: 690, bonus: 760 },
+  ]);
+  const marked = await countWorksiteColour(page, [255,241,204], [60,181,240,255]);
+  assert.ok(marked > 8, 'The signed-off bays should retain painted lines after reload');
+}
+
 async function checkMobile(engine, device, scenario, retry = true) {
   const options = engine === chromium ? {
     executablePath: process.env.GROUNDWORKS_CHROMIUM_PATH,
@@ -333,6 +357,7 @@ async function checkMobile(engine, device, scenario, retry = true) {
   const device = useWebKit ? 'iPhone 13' : 'Pixel 7';
   await checkMobile(engine, device, checkPreviousEstates);
   await checkMobile(engine, device, checkHouseExtensions);
+  await checkMobile(engine, device, checkCarPark);
 })().catch(error => {
   console.error(error.stack);
   console.error(error.message);

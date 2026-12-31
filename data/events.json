@@ -1,5 +1,8 @@
 [
-  {"id":"apprentice", "label":"Where’s Alfie?", "hint":"Find and tap the apprentice.", "hits":1, "duration":16, "site":0},
-  {"id":"digger", "label":"Digger’s packed in", "hint":"Tap the flashing digger six times.", "hits":6, "duration":16, "site":1},
-  {"id":"tea", "label":"Time for a brew", "hint":"Tap the kettle to rally the crew.", "hits":1, "duration":16, "site":0}
+  {"id":"apprentice", "label":"Where’s Alfie?", "hint":"Find and tap the apprentice.", "hits":1, "duration":16, "site":0, "reward":"cash"},
+  {"id":"digger", "label":"Digger’s packed in", "hint":"Tap the flashing digger six times.", "hits":6, "duration":16, "site":1, "reward":"boost"},
+  {"id":"tea", "label":"Time for a brew", "hint":"Tap the mug to rally the crew.", "hits":1, "duration":16, "site":0, "reward":"boost"},
+  {"id":"biscuit", "label":"Last biscuit!", "hint":"Tap it before Alfie does.", "hits":1, "duration":16, "site":0, "reward":"cash"},
+  {"id":"cone", "label":"Cone’s gone walkies", "hint":"Tap the cone twice.", "hits":2, "duration":16, "site":1, "reward":"boost"},
+  {"id":"key", "label":"Van key in the muck", "hint":"Find and tap the key.", "hits":1, "duration":16, "site":2, "reward":"cash"}
 ]

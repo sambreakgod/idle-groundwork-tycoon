@@ -31,9 +31,9 @@ static func sources(game, offline: bool) -> Vector2:
 		if not offline and game.event_state.id == "digger" and item.art in ["micro", "excavator", "heavy_digger"]:
 			continue
 		plant += count * machine_power(game, item, activity)
-	crew = crew * (1.0 + game.level("staff") * 0.18) + game.level("temp") * 2.0
+	crew = crew * (1.0 + game.level("staff") * 0.18 + game.level("training") * 0.03) + game.level("temp") * 2.0
 	crew *= (1.0 + game.level("tempo") * 0.12) * game.property_output("crew")
-	plant *= (1.0 + game.level("machine") * 0.15) * (1.0 + game.level("plant") * 0.12)
+	plant *= (1.0 + game.level("machine") * 0.15 + game.level("fleet_capacity") * 0.03 + game.level("fleet_speed") * 0.02 + game.level("plant_manager") * 0.03) * (1.0 + game.level("plant") * 0.12)
 	var boost := 1.0
 	if not offline:
 		if game.event_state.id == "tea":
@@ -58,4 +58,4 @@ static func workflow(game) -> float:
 	if game.stage_data()[2] in ["gravel", "pipe", "chambers"] or game.activity() in ["drain","aggregate"]:
 		delivery += game.level("supply") * 0.08
 	var speeds: Array = game.catalog.balance.site_speed
-	return float(speeds[mini(game.state.site, speeds.size() - 1)]) * (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10) * delivery * game.milestones.multiplier(game)
+	return float(speeds[mini(game.state.site, speeds.size() - 1)]) * (1.0 + game.level("pace") * 0.06) * (1.0 + game.state.hq * 0.10 + game.level("construction") * 0.02 + game.level("operations_manager") * 0.02) * delivery * game.milestones.multiplier(game)

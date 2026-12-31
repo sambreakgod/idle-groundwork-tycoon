@@ -110,6 +110,27 @@
       ["Backfill and compact", "extension_pipe", "extension_fill", 18300, 1830, "compact", 26, "t fill compacted"],
       ["Install the concrete floor slab", "extension_fill", "floor_slab", 20000, 2000, "concrete", 12, "m³ slab poured"],
       ["Complete the extension", "floor_slab", "extension_done", 22800, 2280, "finish", 42, "m² extension completed"]
-    ]}
+    ]},
+    {"address":"Mill Lane Car Park","street":"Mill Lane","work_unit":"zone","pay":10,"bonus":8500,
+      "properties":[
+        {"name":"Trial Bay","number":1,"challenge":"Build and paint a small trial bay before opening the worksite.","tip":"This short zone can be finished with your existing crew and fleet.","layout":[".........","...PPP...","...PPP...","...PPP...",".........","........."],"workload":[0.034,0.032,0.033,0.036,0.03],"quantities":[9,7,15,15,1],"signoff":380},
+        {"name":"Accessible Bays","number":2,"challenge":"Wider bays need room for transfer hatching and a clear walkway.","tip":"Your crew works 20% faster while painting the accessible layout.","layout":["..PPPPP..","..PPPPP..","..PPPPP..","..PPPPP..",".........","........."],"marking":"accessible","crew":1.20,"crew_stages":[4],"workload":[0.43,0.48,0.48,0.48,0.64],"quantities":[42,31,68,68,4],"signoff":760,
+          "stages_named":{"4":"Paint accessible bays and hatching"}},
+        {"name":"Visitor Row","number":3,"challenge":"The first long parking row opens the road roller for purchase.","tip":"The road roller gains 25% output compacting and surfacing this row.","layout":[".PPPPPPP.",".PPPPPPP.",".PPPPPPP.",".PPPPPPP.",".PPPPPPP.","........."],"roller":1.25,"roller_stages":[2,3],"workload":[0.65,0.76,0.85,0.87,0.76],"quantities":[73,55,122,122,10],"signoff":1050,
+          "stages_named":{"2":"Roll the long sub-base"}},
+        {"name":"Staff Row","number":4,"challenge":"A broad second row needs several deliveries of aggregate.","tip":"Dumpers gain 28% output while spreading the base.","layout":[".PPPPPPP.","PPPPPPPPP","PPPPPPPPP","PPPPPPPPP",".PPPPPPP.","........."],"dumper":1.28,"dumper_stages":[1],"workload":[0.78,1.04,0.89,0.92,0.82],"quantities":[88,74,146,146,12],"signoff":1200,
+          "stages_named":{"1":"Supply the staff parking row"}},
+        {"name":"Delivery Apron","number":5,"challenge":"A reinforced turning head must take loaded delivery vehicles.","tip":"The road roller gains 30% output during heavy compaction.","layout":["...PPPP..","..PPPPPP.",".PPPPPPPP",".PPPPPPPP","..PPPPPP.","...PPPP.."],"marking":"service","roller":1.30,"roller_stages":[2],"workload":[1.03,1.09,1.23,0.94,0.76],"quantities":[113,91,168,168,2],"signoff":1450,
+          "stages_named":{"2":"Compact the delivery apron","4":"Paint the loading boxes"}},
+        {"name":"Exit Lane","number":6,"challenge":"Finish the swept exit lane and paint the arrows and give-way lines.","tip":"Crew output is 25% higher during line marking.","layout":["...PPP...","...PPPP..","....PPPP.","....PPPP.","....PPPP.","....PPP.."],"marking":"traffic","crew":1.25,"crew_stages":[4],"workload":[0.76,0.83,0.82,0.98,1.18],"quantities":[79,59,124,124,6],"signoff":1650,
+          "stages_named":{"3":"Surface the swept exit","4":"Paint arrows and give-way lines"}}
+      ],
+      "stages":[
+        ["Excavate the work zone","park_old","park_dug",23000,2200,"excavate",75,"m³ excavated"],
+        ["Spread Type 1 aggregate","park_dug","park_aggregate",27000,2600,"aggregate",56,"t aggregate spread"],
+        ["Compact the sub-base","park_aggregate","park_compacted",31000,3000,"compact",125,"m² compacted"],
+        ["Lay the tarmac","park_compacted","park_tarmac",36000,3300,"surfacing",125,"m² surfaced"],
+        ["Paint the road markings","park_tarmac","park_marked",23000,2300,"finish",10,"markings painted"]
+      ]}
   ]
 }

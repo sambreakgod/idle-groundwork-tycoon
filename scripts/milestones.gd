@@ -7,6 +7,15 @@ const GOALS := [
 	["Earn £10,000 in contract revenue", 10000],
 	["Own five fleet vehicles", 5],
 	["Upgrade headquarters", 1],
+	["Earn £1,000 lifetime", 1000],
+	["Earn £10,000 lifetime", 10000],
+	["Earn £100,000 lifetime", 100000],
+	["Become a millionaire (lifetime earnings)", 1000000],
+	["Hire ten workers", 10],
+	["Hire fifty workers", 50],
+	["Own ten machines", 10],
+	["Reach corporate headquarters", 5],
+	["Paint the first parking bay", 1],
 ]
 
 static func progress(game) -> Array:
@@ -20,6 +29,15 @@ static func progress(game) -> Array:
 		int(game.state.revenue),
 		game.machine_count(),
 		int(game.state.hq),
+		int(game.state.lifetime_cash),
+		int(game.state.lifetime_cash),
+		int(game.state.lifetime_cash),
+		int(game.state.lifetime_cash),
+		int(game.state.lifetime_hires),
+		int(game.state.lifetime_hires),
+		game.company.fleet_units(game),
+		int(game.state.hq),
+		int(game.catalog.contracts.playable.size() > 5 and game.signed_off_houses(5) > 0),
 	]
 
 static func multiplier(game) -> float:
